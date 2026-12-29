@@ -61,27 +61,36 @@ class FulfillmentExternalEventSequencerTest {
     }
 
     @Test
-    void detects_cursor_stream_identity_mismatch() {
+    void detects_tenant_and_stream_identity_mismatch() {
         var first = event("message-1", 1, 3, "{}");
         var otherTenant = new FulfillmentIntegrationEnvelope("message-2", "tenant-b",
                 FulfillmentEventSource.WAREHOUSE, "warehouse.work-progress.v1", 1,
-                "work-1", 10, 2, "correlation-1", "cause-1",
+                "work-1", 10, "work-progress", 2, "correlation-1", "cause-1",
                 Instant.parse("2026-12-29T00:00:00Z"), "{}");
 
         assertEquals(FulfillmentExternalEventDisposition.CONFLICT,
                 sequencer.evaluate(otherTenant, Optional.of(cursor(first))).disposition());
     }
 
+    @Test
+    void enforces_source_namespace_for_event_type() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                new FulfillmentIntegrationEnvelope("message-1", "tenant-a",
+                        FulfillmentEventSource.WAREHOUSE, "logistics.shipment-progress.v1", 1,
+                        "work-1", 1, "work-progress", 1, "correlation-1", "cause-1",
+                        Instant.parse("2026-12-29T00:00:00Z"), "{}"));
+    }
+
     private static FulfillmentIntegrationEnvelope event(String messageId, long sequence,
                                                          long aggregateVersion, String payload) {
         return new FulfillmentIntegrationEnvelope(messageId, "tenant-a", FulfillmentEventSource.WAREHOUSE,
-                "warehouse.work-progress.v1", 1, "work-1", aggregateVersion, sequence,
+                "warehouse.work-progress.v1", 1, "work-1", aggregateVersion, "work-progress", sequence,
                 "correlation-1", "cause-1", Instant.parse("2026-12-29T00:00:00Z"), payload);
     }
 
     private static FulfillmentExternalEventCursor cursor(FulfillmentIntegrationEnvelope event) {
         var decision = new FulfillmentExternalEventSequencer().evaluate(event, Optional.empty());
         return new FulfillmentExternalEventCursor(event.tenantId(), event.source(), event.sourceAggregateId(),
-                event.sourceStreamSequence(), event.messageId(), decision.eventFingerprint());
+                event.sourceStreamId(), event.sourceStreamSequence(), event.messageId(), decision.eventFingerprint());
     }
 }
