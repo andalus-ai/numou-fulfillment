@@ -5,8 +5,8 @@ import java.util.Objects;
 
 /**
  * Versioned, tenant-scoped integration envelope.
- * sourceAggregateVersion identifies the producer aggregate revision; sourceStreamSequence
- * is the contiguous sequence for this consumer's delivered event stream and drives ordering.
+ * sourceAggregateVersion identifies the producer aggregate revision. sourceStreamId and
+ * sourceStreamSequence identify the contiguous stream delivered to this consumer.
  * Payload is the producer's schema-versioned JSON document; adapters validate it before mapping.
  */
 public record FulfillmentIntegrationEnvelope(
@@ -17,6 +17,7 @@ public record FulfillmentIntegrationEnvelope(
         int schemaVersion,
         String sourceAggregateId,
         long sourceAggregateVersion,
+        String sourceStreamId,
         long sourceStreamSequence,
         String correlationId,
         String causationId,
@@ -29,6 +30,7 @@ public record FulfillmentIntegrationEnvelope(
         Objects.requireNonNull(source, "source is required");
         eventType = requireText(eventType, "eventType");
         sourceAggregateId = requireText(sourceAggregateId, "sourceAggregateId");
+        sourceStreamId = requireText(sourceStreamId, "sourceStreamId");
         correlationId = requireText(correlationId, "correlationId");
         causationId = requireText(causationId, "causationId");
         Objects.requireNonNull(occurredAt, "occurredAt is required");
@@ -36,6 +38,10 @@ public record FulfillmentIntegrationEnvelope(
         if (schemaVersion < 1) throw new IllegalArgumentException("schemaVersion must be positive");
         if (sourceAggregateVersion < 1) throw new IllegalArgumentException("sourceAggregateVersion must be positive");
         if (sourceStreamSequence < 1) throw new IllegalArgumentException("sourceStreamSequence must be positive");
+        String requiredPrefix = source == FulfillmentEventSource.WAREHOUSE ? "warehouse." : "logistics.";
+        if (!eventType.startsWith(requiredPrefix)) {
+            throw new IllegalArgumentException("eventType must use the authoritative source namespace " + requiredPrefix);
+        }
     }
 
     private static String requireText(String value, String label) {
