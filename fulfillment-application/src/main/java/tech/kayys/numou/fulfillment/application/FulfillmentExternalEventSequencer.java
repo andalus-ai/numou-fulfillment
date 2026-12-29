@@ -9,8 +9,7 @@ import java.util.Optional;
 
 /**
  * Pure ordering/idempotency policy for inbound Warehouse and Logistics events.
- * It sequences the consumer's delivered stream, not every revision of the source
- * aggregate; sourceAggregateVersion is retained separately for provenance.
+ * It sequences a named consumer delivery stream, not every source aggregate revision.
  */
 public final class FulfillmentExternalEventSequencer {
 
@@ -31,7 +30,8 @@ public final class FulfillmentExternalEventSequencer {
         FulfillmentExternalEventCursor cursor = currentCursor.get();
         if (!cursor.tenantId().equals(event.tenantId())
                 || cursor.source() != event.source()
-                || !cursor.sourceAggregateId().equals(event.sourceAggregateId())) {
+                || !cursor.sourceAggregateId().equals(event.sourceAggregateId())
+                || !cursor.sourceStreamId().equals(event.sourceStreamId())) {
             return decision(FulfillmentExternalEventDisposition.CONFLICT,
                     cursor.lastAppliedSequence() + 1, event, fingerprint);
         }
@@ -71,6 +71,7 @@ public final class FulfillmentExternalEventSequencer {
         append(canonical, Integer.toString(event.schemaVersion()));
         append(canonical, event.sourceAggregateId());
         append(canonical, Long.toString(event.sourceAggregateVersion()));
+        append(canonical, event.sourceStreamId());
         append(canonical, Long.toString(event.sourceStreamSequence()));
         append(canonical, event.correlationId());
         append(canonical, event.causationId());
