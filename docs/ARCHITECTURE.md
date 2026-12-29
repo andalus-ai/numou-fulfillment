@@ -44,7 +44,7 @@ Warehouse and Logistics progress messages use `FulfillmentIntegrationEnvelope` w
 - globally unique message ID within a tenant;
 - tenant and authoritative source capability;
 - event type and schema version;
-- source aggregate identity and monotonically increasing source revision;
+- source aggregate identity/revision plus a contiguous consumer-stream sequence (these are deliberately separate);
 - correlation and causation IDs;
 - occurrence timestamp and opaque schema-versioned payload.
 
@@ -61,7 +61,7 @@ The payload is validated against its event type/schema version before mapping to
 
 A new stream starts at revision 1. Producers that cannot provide contiguous aggregate revisions must publish a snapshot/bootstrap contract before incremental events are accepted.
 
-The `FulfillmentExternalEventRepository` port requires one atomic transaction for aggregate projection update, source cursor advance, tenant-scoped message deduplication, command receipt and outbox append. Persisting a cursor separately from the projection is forbidden: a crash between those writes would lose or double-apply progress. The port is a contract only; no production adapter is claimed by this extraction step.
+The `FulfillmentExternalEventRepository` port requires one atomic transaction for aggregate projection update, delivery-stream cursor advance, tenant-scoped message deduplication, command receipt and outbox append. Persisting a cursor separately from the projection is forbidden: a crash between those writes would lose or double-apply progress. The port is a contract only; no production adapter is claimed by this extraction step.
 
 ### Security and trust
 
