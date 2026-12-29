@@ -15,7 +15,7 @@ import java.util.Optional;
  */
 public interface FulfillmentExternalEventRepository {
     Optional<FulfillmentExternalEventCursor> findCursor(
-            String tenantId, FulfillmentEventSource source, String sourceAggregateId);
+            String tenantId, FulfillmentEventSource source, String sourceAggregateId, String sourceStreamId);
 
     /**
      * Atomically applies the already-validated event and candidate aggregate.
