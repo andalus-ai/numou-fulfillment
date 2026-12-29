@@ -11,7 +11,7 @@
 - [ ] Separate fulfillment coordination progress from Warehouse physical task execution.
 - [ ] Remove shipment/delivery authority from Fulfillment; retain only handoff coordination and external references.
 - [ ] Model partial allocation, split sourcing, backorders, substitutions and cancellation races explicitly.
-- [ ] Define versioned inbound demand and outbound fulfillment contracts.
+- [ ] Define versioned inbound demand contracts.\n- [x] Define versioned Warehouse work and Logistics handoff request contracts.\n- [x] Define tenant-scoped external event envelope and deterministic duplicate/stale/gap/conflict sequencing policy.\n- [ ] Implement source-authenticated event handlers that map validated Warehouse/Logistics payloads to compatibility projections.
 
 ## M2 — Production reliability
 - [ ] Implement production persistence and schema migrations.
