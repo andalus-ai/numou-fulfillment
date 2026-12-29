@@ -4,8 +4,8 @@
 - [x] Establish standalone Maven reactor and module boundaries.
 - [x] Preserve existing domain, application and tests from Supply Chain.
 - [x] Separate application ports/contracts into SPI.
-- [ ] Verify standalone Maven build and tests in CI.
-- [ ] Update Numou capability catalog and dependency map.
+- [x] Verify standalone Maven build and tests in CI (JDK 21; GitHub Actions run 52487397016, `mvn verify` succeeded).
+- [ ] Update Numou capability catalog and dependency map (tracked as a separate catalog integration step).
 
 ## M1 — Domain boundary hardening
 - [ ] Separate fulfillment coordination progress from Warehouse physical task execution.
