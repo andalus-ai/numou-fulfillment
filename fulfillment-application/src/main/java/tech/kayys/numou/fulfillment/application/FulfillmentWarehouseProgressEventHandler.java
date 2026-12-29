@@ -3,8 +3,6 @@ package tech.kayys.numou.fulfillment.application;
 import tech.kayys.numou.fulfillment.domain.FulfillmentOrder;
 import tech.kayys.numou.fulfillment.domain.FulfillmentOrderId;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -46,6 +44,9 @@ public final class FulfillmentWarehouseProgressEventHandler {
             throw new SecurityException("Authenticated producer does not match event tenant/source");
         }
         validateEventContract(envelope, payload);
+        if (!envelope.sourceAggregateId().equals(payload.warehouseWorkReference())) {
+            throw new IllegalArgumentException("Event aggregate identity must match the Warehouse work reference");
+        }
         authorizer.assertMayPublish(producer, envelope.sourceAggregateId());
 
         FulfillmentExternalEventCursor cursor = externalEvents.findCursor(
@@ -66,7 +67,7 @@ public final class FulfillmentWarehouseProgressEventHandler {
         List<FulfillmentOutboxEvent> outbox = List.of(FulfillmentOutboxEvent.stateChanged(
                 envelope.tenantId(), orderId.value(), candidate.version(),
                 current.status().name(), candidate.status().name()));
-        String commandKeyValue = "external:warehouse:" + envelope.sourceStreamId() + ":" + envelope.sourceStreamSequence();
+        String commandKeyValue = "external:warehouse:" + envelope.sourceAggregateId() + ":" + envelope.sourceStreamId() + ":" + envelope.sourceStreamSequence();
         FulfillmentCommitResult committed = externalEvents.commitExternalEvent(
                 envelope.tenantId(), orderId, current.version(), candidate,
                 new FulfillmentCommandKey(commandKeyValue), decision.eventFingerprint(),
