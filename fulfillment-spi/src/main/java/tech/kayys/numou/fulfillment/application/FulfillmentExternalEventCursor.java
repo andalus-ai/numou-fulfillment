@@ -7,6 +7,7 @@ public record FulfillmentExternalEventCursor(
         String tenantId,
         FulfillmentEventSource source,
         String sourceAggregateId,
+        String sourceStreamId,
         long lastAppliedSequence,
         String lastMessageId,
         String lastFingerprint) {
@@ -15,6 +16,7 @@ public record FulfillmentExternalEventCursor(
         tenantId = requireText(tenantId, "tenantId");
         Objects.requireNonNull(source, "source is required");
         sourceAggregateId = requireText(sourceAggregateId, "sourceAggregateId");
+        sourceStreamId = requireText(sourceStreamId, "sourceStreamId");
         lastMessageId = requireText(lastMessageId, "lastMessageId");
         lastFingerprint = requireText(lastFingerprint, "lastFingerprint");
         if (lastAppliedSequence < 1) throw new IllegalArgumentException("lastAppliedSequence must be positive");
