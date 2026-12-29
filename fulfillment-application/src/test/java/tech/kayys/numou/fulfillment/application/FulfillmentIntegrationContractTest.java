@@ -41,11 +41,11 @@ class FulfillmentIntegrationContractTest {
     void integration_envelope_requires_positive_schema_and_source_revisions() {
         assertThrows(IllegalArgumentException.class, () -> new FulfillmentIntegrationEnvelope(
                 "message-1", "tenant-a", FulfillmentEventSource.LOGISTICS,
-                "logistics.shipment-progress.v1", 0, "shipment-1", 1,
+                "logistics.shipment-progress.v1", 0, "shipment-1", 1, 1,
                 "correlation-1", "cause-1", Instant.now(), "{}"));
         assertThrows(IllegalArgumentException.class, () -> new FulfillmentIntegrationEnvelope(
                 "message-1", "tenant-a", FulfillmentEventSource.LOGISTICS,
-                "logistics.shipment-progress.v1", 1, "shipment-1", 0,
+                "logistics.shipment-progress.v1", 1, "shipment-1", 0, 1,
                 "correlation-1", "cause-1", Instant.now(), "{}"));
     }
 }
