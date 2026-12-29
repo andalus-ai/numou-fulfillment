@@ -5,8 +5,9 @@ import java.util.Objects;
 
 /**
  * Versioned, tenant-scoped integration envelope.
- * Payload is the producer's schema-versioned JSON document; adapters must validate it
- * against the eventType/schemaVersion contract before mapping it into application commands.
+ * sourceAggregateVersion identifies the producer aggregate revision; sourceStreamSequence
+ * is the contiguous sequence for this consumer's delivered event stream and drives ordering.
+ * Payload is the producer's schema-versioned JSON document; adapters validate it before mapping.
  */
 public record FulfillmentIntegrationEnvelope(
         String messageId,
@@ -16,6 +17,7 @@ public record FulfillmentIntegrationEnvelope(
         int schemaVersion,
         String sourceAggregateId,
         long sourceAggregateVersion,
+        long sourceStreamSequence,
         String correlationId,
         String causationId,
         Instant occurredAt,
@@ -33,6 +35,7 @@ public record FulfillmentIntegrationEnvelope(
         Objects.requireNonNull(payload, "payload is required");
         if (schemaVersion < 1) throw new IllegalArgumentException("schemaVersion must be positive");
         if (sourceAggregateVersion < 1) throw new IllegalArgumentException("sourceAggregateVersion must be positive");
+        if (sourceStreamSequence < 1) throw new IllegalArgumentException("sourceStreamSequence must be positive");
     }
 
     private static String requireText(String value, String label) {
