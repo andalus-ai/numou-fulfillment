@@ -26,3 +26,43 @@ The originating domain remains authoritative for the commercial or operational d
 ## Lifecycle boundary warning
 
 The migrated aggregate currently contains picked/packed quantity progress and shipment/handoff statuses. These are useful legacy orchestration projections but must not turn Fulfillment into the authority for physical Warehouse tasks or Logistics shipment records. A follow-up domain refinement must make those ownership relationships explicit and ensure physical execution confirmations arrive through Warehouse/Logistics contracts.
+
+
+## Cross-capability contracts
+
+### Warehouse work request
+
+`WarehouseWorkRequest` is a versioned instruction from Fulfillment to Warehouse. It carries tenant, fulfillment identity/revision, a stable work-request identity, originating reference, correlation ID and requested line quantities. It does not create a Warehouse task, move stock, or claim that picking/packing has occurred. Warehouse remains authoritative for task identity, physical execution, locations, scans, quantities actually processed and dispatch readiness.
+
+### Logistics handoff request
+
+`LogisticsHandoffRequest` asks Logistics to establish shipment execution after the required Warehouse work is ready. It carries a stable handoff request identity and Warehouse work reference. Logistics assigns and owns shipment identity, carrier, tracking, delivery attempts and proof of delivery. Fulfillment must not mint a Logistics shipment ID or advance shipment lifecycle from a local command.
+
+### Inbound progress envelope
+
+Warehouse and Logistics progress messages use `FulfillmentIntegrationEnvelope` with:
+- globally unique message ID within a tenant;
+- tenant and authoritative source capability;
+- event type and schema version;
+- source aggregate identity and monotonically increasing source revision;
+- correlation and causation IDs;
+- occurrence timestamp and opaque schema-versioned payload.
+
+The payload is validated against its event type/schema version before mapping to a Fulfillment projection update. Do not deserialize unknown versions into a permissive fallback.
+
+### Ordering and idempotency
+
+`FulfillmentExternalEventSequencer` is a pure policy:
+- `APPLY`: exactly the next source revision;
+- `DUPLICATE`: same latest revision, message ID and content fingerprint;
+- `STALE`: revision older than the current cursor;
+- `GAP`: missing source revision(s); defer and retry/reconcile rather than skipping;
+- `CONFLICT`: same revision with different content or stream identity mismatch.
+
+A new stream starts at revision 1. Producers that cannot provide contiguous aggregate revisions must publish a snapshot/bootstrap contract before incremental events are accepted.
+
+The `FulfillmentExternalEventRepository` port requires one atomic transaction for aggregate projection update, source cursor advance, tenant-scoped message deduplication, command receipt and outbox append. Persisting a cursor separately from the projection is forbidden: a crash between those writes would lose or double-apply progress. The port is a contract only; no production adapter is claimed by this extraction step.
+
+### Security and trust
+
+The transport adapter must authenticate the producer and authorize its source capability for the tenant and source aggregate. Envelope fields are not proof of identity or authorization. Tenant identity must be derived/verified from the authenticated transport context and compared with the envelope before invoking application logic.
