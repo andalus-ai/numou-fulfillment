@@ -2,12 +2,12 @@ package tech.kayys.numou.fulfillment.application;
 
 import java.util.Objects;
 
-/** Last successfully applied source revision for one tenant/source aggregate stream. */
+/** Last successfully applied delivery-stream sequence for one tenant/source aggregate stream. */
 public record FulfillmentExternalEventCursor(
         String tenantId,
         FulfillmentEventSource source,
         String sourceAggregateId,
-        long lastAppliedVersion,
+        long lastAppliedSequence,
         String lastMessageId,
         String lastFingerprint) {
 
@@ -17,7 +17,7 @@ public record FulfillmentExternalEventCursor(
         sourceAggregateId = requireText(sourceAggregateId, "sourceAggregateId");
         lastMessageId = requireText(lastMessageId, "lastMessageId");
         lastFingerprint = requireText(lastFingerprint, "lastFingerprint");
-        if (lastAppliedVersion < 1) throw new IllegalArgumentException("lastAppliedVersion must be positive");
+        if (lastAppliedSequence < 1) throw new IllegalArgumentException("lastAppliedSequence must be positive");
         if (lastFingerprint.length() != 64) throw new IllegalArgumentException("lastFingerprint must be SHA-256 hex");
     }
 
