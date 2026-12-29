@@ -9,8 +9,8 @@ import java.util.Optional;
 
 /**
  * Pure ordering/idempotency policy for inbound Warehouse and Logistics events.
- * It does not persist cursors or mutate an aggregate; adapters must commit those
- * changes atomically through FulfillmentExternalEventRepository.
+ * It sequences the consumer's delivered stream, not every revision of the source
+ * aggregate; sourceAggregateVersion is retained separately for provenance.
  */
 public final class FulfillmentExternalEventSequencer {
 
@@ -23,7 +23,7 @@ public final class FulfillmentExternalEventSequencer {
 
         if (currentCursor.isEmpty()) {
             long expected = 1;
-            return decision(event.sourceAggregateVersion() == expected
+            return decision(event.sourceStreamSequence() == expected
                     ? FulfillmentExternalEventDisposition.APPLY
                     : FulfillmentExternalEventDisposition.GAP, expected, event, fingerprint);
         }
@@ -33,12 +33,12 @@ public final class FulfillmentExternalEventSequencer {
                 || cursor.source() != event.source()
                 || !cursor.sourceAggregateId().equals(event.sourceAggregateId())) {
             return decision(FulfillmentExternalEventDisposition.CONFLICT,
-                    cursor.lastAppliedVersion() + 1, event, fingerprint);
+                    cursor.lastAppliedSequence() + 1, event, fingerprint);
         }
 
-        long last = cursor.lastAppliedVersion();
+        long last = cursor.lastAppliedSequence();
         long expected = last + 1;
-        long received = event.sourceAggregateVersion();
+        long received = event.sourceStreamSequence();
 
         if (received == last) {
             boolean exactReplay = cursor.lastMessageId().equals(event.messageId())
@@ -59,7 +59,7 @@ public final class FulfillmentExternalEventSequencer {
             FulfillmentExternalEventDisposition disposition, long expected,
             FulfillmentIntegrationEnvelope event, String fingerprint) {
         return new FulfillmentExternalEventDecision(disposition, expected,
-                event.sourceAggregateVersion(), fingerprint);
+                event.sourceStreamSequence(), fingerprint);
     }
 
     private static String fingerprint(FulfillmentIntegrationEnvelope event) {
@@ -71,6 +71,7 @@ public final class FulfillmentExternalEventSequencer {
         append(canonical, Integer.toString(event.schemaVersion()));
         append(canonical, event.sourceAggregateId());
         append(canonical, Long.toString(event.sourceAggregateVersion()));
+        append(canonical, Long.toString(event.sourceStreamSequence()));
         append(canonical, event.correlationId());
         append(canonical, event.causationId());
         append(canonical, event.occurredAt().toString());
