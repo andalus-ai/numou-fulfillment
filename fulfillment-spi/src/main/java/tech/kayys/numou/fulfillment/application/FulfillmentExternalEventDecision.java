@@ -4,14 +4,14 @@ import java.util.Objects;
 
 public record FulfillmentExternalEventDecision(
         FulfillmentExternalEventDisposition disposition,
-        long expectedSourceVersion,
-        long receivedSourceVersion,
+        long expectedSourceSequence,
+        long receivedSourceSequence,
         String eventFingerprint) {
     public FulfillmentExternalEventDecision {
         Objects.requireNonNull(disposition, "disposition is required");
         Objects.requireNonNull(eventFingerprint, "eventFingerprint is required");
-        if (expectedSourceVersion < 1) throw new IllegalArgumentException("expectedSourceVersion must be positive");
-        if (receivedSourceVersion < 1) throw new IllegalArgumentException("receivedSourceVersion must be positive");
+        if (expectedSourceSequence < 1) throw new IllegalArgumentException("expectedSourceSequence must be positive");
+        if (receivedSourceSequence < 1) throw new IllegalArgumentException("receivedSourceSequence must be positive");
         if (eventFingerprint.length() != 64) throw new IllegalArgumentException("eventFingerprint must be SHA-256 hex");
     }
 
