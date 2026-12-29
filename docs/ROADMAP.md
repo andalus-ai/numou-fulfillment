@@ -1,0 +1,29 @@
+# Roadmap
+
+## M0 — Standalone extraction foundation
+- [x] Establish standalone Maven reactor and module boundaries.
+- [x] Preserve existing domain, application and tests from Supply Chain.
+- [x] Separate application ports/contracts into SPI.
+- [x] Verify standalone Maven build and tests in CI (JDK 21; GitHub Actions run 52487397016, `mvn verify` succeeded).
+- [ ] Update Numou capability catalog and dependency map (tracked as a separate catalog integration step).
+
+## M1 — Domain boundary hardening
+- [ ] Separate fulfillment coordination progress from Warehouse physical task execution.
+- [ ] Remove shipment/delivery authority from Fulfillment; retain only handoff coordination and external references.
+- [ ] Model partial allocation, split sourcing, backorders, substitutions and cancellation races explicitly.
+- [ ] Define versioned inbound demand and outbound fulfillment contracts.
+
+## M2 — Production reliability
+- [ ] Implement production persistence and schema migrations.
+- [ ] Atomically persist aggregate, idempotency receipt and outbox.
+- [ ] Implement outbox dispatcher, retry policy, dead-letter handling and reconciliation.
+- [ ] Add PostgreSQL concurrency and migration integration tests.
+- [ ] Add durable saga recovery and operational runbooks.
+
+## M3 — Capability integrations
+- [ ] Inventory reservation adapter and contract tests.
+- [ ] Warehouse execution adapter and contract tests.
+- [ ] Logistics handover adapter and contract tests.
+- [ ] Authorization, tenant propagation, observability and audit integration.
+
+Do not mark a milestone complete based on documentation or unit tests alone.
