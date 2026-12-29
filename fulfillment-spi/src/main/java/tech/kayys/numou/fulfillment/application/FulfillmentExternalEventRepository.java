@@ -8,10 +8,10 @@ import java.util.Optional;
 /**
  * Persistence port for external progress inbox/cursors.
  *
- * Implementations must make aggregate projection update, source cursor advance,
+ * Implementations must make aggregate projection update, stream cursor advance,
  * message-id deduplication, command receipt and outbox append one atomic transaction.
- * A JVM lock or a separate cursor commit is not sufficient. The source version must
- * advance from expectedSourceVersion to envelope.sourceAggregateVersion exactly once.
+ * A JVM lock or a separate cursor commit is not sufficient. The delivered stream sequence
+ * must advance from expectedSourceSequence to envelope.sourceStreamSequence exactly once.
  */
 public interface FulfillmentExternalEventRepository {
     Optional<FulfillmentExternalEventCursor> findCursor(
@@ -19,9 +19,9 @@ public interface FulfillmentExternalEventRepository {
 
     /**
      * Atomically applies the already-validated event and candidate aggregate.
-     * expectedSourceVersion is zero for a new stream; otherwise it is the cursor
-     * revision observed before evaluating the event. Duplicate message IDs with
-     * matching content return the original result; conflicting reuse is rejected.
+     * expectedSourceSequence is zero for a new stream; otherwise it is the cursor
+     * sequence observed before evaluation. Duplicate message IDs with matching content
+     * return the original result; conflicting reuse is rejected.
      */
     FulfillmentCommitResult commitExternalEvent(
             String tenantId,
@@ -31,5 +31,5 @@ public interface FulfillmentExternalEventRepository {
             FulfillmentCommandKey commandKey,
             String requestFingerprint,
             FulfillmentIntegrationEnvelope envelope,
-            long expectedSourceVersion);
+            long expectedSourceSequence);
 }
