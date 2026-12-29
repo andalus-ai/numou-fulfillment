@@ -44,7 +44,7 @@ Warehouse and Logistics progress messages use `FulfillmentIntegrationEnvelope` w
 - globally unique message ID within a tenant;
 - tenant and authoritative source capability;
 - event type and schema version;
-- source aggregate identity/revision plus a contiguous consumer-stream sequence (these are deliberately separate);
+- source aggregate identity/revision plus a named consumer-stream identity and contiguous stream sequence (these are deliberately separate);
 - correlation and causation IDs;
 - occurrence timestamp and opaque schema-versioned payload.
 
@@ -53,13 +53,13 @@ The payload is validated against its event type/schema version before mapping to
 ### Ordering and idempotency
 
 `FulfillmentExternalEventSequencer` is a pure policy:
-- `APPLY`: exactly the next source revision;
-- `DUPLICATE`: same latest revision, message ID and content fingerprint;
-- `STALE`: revision older than the current cursor;
-- `GAP`: missing source revision(s); defer and retry/reconcile rather than skipping;
-- `CONFLICT`: same revision with different content or stream identity mismatch.
+- `APPLY`: exactly the next sequence in the named delivery stream;
+- `DUPLICATE`: same latest stream sequence, message ID and content fingerprint;
+- `STALE`: stream sequence older than the current cursor;
+- `GAP`: missing delivery-stream sequence(s); defer and retry/reconcile rather than skipping;
+- `CONFLICT`: same sequence with different content, tenant/source/aggregate/stream identity mismatch, or an event type outside its source namespace.
 
-A new stream starts at revision 1. Producers that cannot provide contiguous aggregate revisions must publish a snapshot/bootstrap contract before incremental events are accepted.
+Each named stream starts at sequence 1. Source aggregate revisions are provenance only and may skip between delivered events. Producers that cannot provide a contiguous consumer stream must publish a snapshot/bootstrap contract before incremental events are accepted. The stream identity is part of the cursor key so independent event streams for one source aggregate cannot interfere with each other.
 
 The `FulfillmentExternalEventRepository` port requires one atomic transaction for aggregate projection update, delivery-stream cursor advance, tenant-scoped message deduplication, command receipt and outbox append. Persisting a cursor separately from the projection is forbidden: a crash between those writes would lose or double-apply progress. The port is a contract only; no production adapter is claimed by this extraction step.
 
