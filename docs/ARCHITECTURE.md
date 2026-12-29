@@ -66,3 +66,14 @@ The `FulfillmentExternalEventRepository` port requires one atomic transaction fo
 ### Security and trust
 
 The transport adapter must authenticate the producer and authorize its source capability for the tenant and source aggregate. Envelope fields are not proof of identity or authorization. Tenant identity must be derived/verified from the authenticated transport context and compared with the envelope before invoking application logic.
+
+
+## Authenticated Warehouse progress handling
+
+The application layer accepts a typed Warehouse progress payload only alongside an authenticated producer identity supplied by a trusted transport adapter. It verifies that the authenticated tenant and source match the envelope, asks the `FulfillmentProducerAuthorizer` port to authorize the principal for the source aggregate, and requires the source aggregate identity to match the Warehouse work reference in the payload.
+
+The handler resolves that work reference through `FulfillmentWarehouseWorkReferenceRepository`; it does not trust a Fulfillment order ID supplied by Warehouse. Schema-v1 event names are matched to the typed progress kind before the compatibility projection is changed. Supported progress kinds are picked, packed and staged. The resulting aggregate candidate, event cursor, message deduplication, command receipt and outbox must be committed through `FulfillmentExternalEventRepository.commitExternalEvent` as one durable transaction.
+
+The current implementation supplies application policy and SPI contracts, not a production authentication or persistence adapter. An adapter must derive `AuthenticatedFulfillmentProducer` from verified credentials, never directly deserialize it from an untrusted message body. The work-reference mapping must be created transactionally when the outbound Warehouse work request is accepted/issued.
+
+Logistics event handling is intentionally not included yet. The legacy aggregate uses a handoff reference as though it were a shipment reference, while Logistics is required to assign shipment identity. A separate external Logistics shipment reference/projection and migration must be designed before shipment/delivery events can safely update the aggregate.
