@@ -80,6 +80,13 @@ public final class JdbcFulfillmentRepository implements FulfillmentRepository {
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(false);
             try {
+                // Serialize retries of the same tenant-scoped command, including the first
+                // insert where SELECT FOR UPDATE cannot lock a row that does not exist.
+                try (PreparedStatement lock = c.prepareStatement(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+                    lock.setString(1, tenant + ":" + commandKey.value());
+                    lock.execute();
+                }
                 FulfillmentCommandReceipt existing = receipt(c, tenant, commandKey.value());
                 if (existing != null) {
                     if (!existing.requestFingerprint().equals(fingerprint))
@@ -173,7 +180,7 @@ public final class JdbcFulfillmentRepository implements FulfillmentRepository {
         }
     }
 
-    private static String encode(FulfillmentOrder order) {
+    static String encode(FulfillmentOrder order) {
         List<String> fields = new ArrayList<>(List.of(order.id().value(), order.tenantId(),
                 order.externalReference(), order.status().name(), nullable(order.shipmentReference()),
                 order.createdAt().toString(), order.updatedAt().toString(),
@@ -186,7 +193,7 @@ public final class JdbcFulfillmentRepository implements FulfillmentRepository {
         return fields.stream().map(JdbcFulfillmentRepository::b64).reduce((a, b) -> a + "." + b).orElseThrow();
     }
 
-    private static FulfillmentOrder decode(String payload) {
+    static FulfillmentOrder decode(String payload) {
         try {
             List<String> f = Arrays.stream(payload.split("\\.", -1))
                     .map(JdbcFulfillmentRepository::unb64).toList();
