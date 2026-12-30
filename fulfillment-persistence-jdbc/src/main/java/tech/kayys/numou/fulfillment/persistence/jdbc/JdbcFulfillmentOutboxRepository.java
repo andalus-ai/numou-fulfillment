@@ -40,8 +40,8 @@ public final class JdbcFulfillmentOutboxRepository implements FulfillmentOutboxR
                       AND next_attempt_at <= ?
                       AND (claim_until IS NULL OR claim_until <= ?)
                     ORDER BY next_attempt_at, occurred_at, event_id
-                    FOR UPDATE SKIP LOCKED
                     LIMIT ?
+                    FOR UPDATE SKIP LOCKED
                 )
                 UPDATE fulfillment_outbox_event AS event
                    SET claim_owner = ?,
