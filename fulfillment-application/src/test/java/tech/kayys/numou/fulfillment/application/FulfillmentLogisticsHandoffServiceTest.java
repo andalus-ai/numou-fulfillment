@@ -29,10 +29,11 @@ class FulfillmentLogisticsHandoffServiceTest {
                 new FulfillmentCommandKey("pack"));
         order = orderService.stage("tenant-a", order.id(), new FulfillmentCommandKey("stage"));
 
+        var stagedOrder = order;
         var handoffRepository = new InMemoryHandoffRepository();
         var service = new FulfillmentLogisticsHandoffService(orderRepository, handoffRepository,
                 (tenant, reference) -> "tenant-a".equals(tenant) && "warehouse-work-1".equals(reference)
-                        ? Optional.of(order.id()) : Optional.empty());
+                        ? Optional.of(stagedOrder.id()) : Optional.empty());
         var commandKey = new FulfillmentCommandKey("handoff-request");
         var handoff = service.request("tenant-a", order.id(), "warehouse-work-1",
                 "correlation-1", commandKey);
