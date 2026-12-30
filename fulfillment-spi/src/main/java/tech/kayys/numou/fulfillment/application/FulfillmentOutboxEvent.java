@@ -52,6 +52,21 @@ public record FulfillmentOutboxEvent(
                 "{\"shipmentReference\":\"" + json(shipmentReference) + "\"}", Instant.now());
     }
 
+    /** Outbound request to Logistics; contains a Fulfillment handoff ID, never a shipment ID. */
+    public static FulfillmentOutboxEvent logisticsHandoffRequested(LogisticsHandoffRequest request) {
+        String payload = "{\\"contractVersion\\":1,\\"handoffRequestId\\":\\""
+                + json(request.handoffRequestId()) + "\\",\\"fulfillmentId\\":\\""
+                + json(request.fulfillmentId()) + "\\",\\"fulfillmentVersion\\":"
+                + request.fulfillmentVersion() + ",\\"originatingReference\\":\\""
+                + json(request.originatingReference()) + "\\",\\"warehouseWorkReference\\":\\""
+                + json(request.warehouseWorkReference()) + "\\",\\"correlationId\\":\\""
+                + json(request.correlationId()) + "\\",\\"requestedAt\\":\\""
+                + request.requestedAt() + "\\"}";
+        return new FulfillmentOutboxEvent(UUID.randomUUID().toString(), request.tenantId(),
+                request.fulfillmentId(), request.fulfillmentVersion(),
+                "fulfillment.logistics-handoff-requested.v1", payload, Instant.now());
+    }
+
     public static FulfillmentOutboxEvent cancelled(String tenantId, String aggregateId, long version) {
         return new FulfillmentOutboxEvent(UUID.randomUUID().toString(), tenantId, aggregateId, version,
                 "fulfillment.cancelled.v1", "{}", Instant.now());
