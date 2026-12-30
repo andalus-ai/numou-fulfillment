@@ -77,3 +77,21 @@ The handler resolves that work reference through `FulfillmentWarehouseWorkRefere
 The current implementation supplies application policy and SPI contracts, not a production authentication or persistence adapter. An adapter must derive `AuthenticatedFulfillmentProducer` from verified credentials, never directly deserialize it from an untrusted message body. The work-reference mapping must be created transactionally when the outbound Warehouse work request is accepted/issued.
 
 Logistics event handling is intentionally not included yet. The legacy aggregate uses a handoff reference as though it were a shipment reference, while Logistics is required to assign shipment identity. A separate external Logistics shipment reference/projection and migration must be designed before shipment/delivery events can safely update the aggregate.
+
+
+## Logistics handoff identity and shipment projection
+
+Fulfillment and Logistics use different identities and own different lifecycles:
+
+- `handoffRequestId` is generated and owned by Fulfillment. It identifies the coordination request and remains stable across retries through the command receipt.
+- `logisticsShipmentId` is assigned and owned by Logistics. Fulfillment must not generate it, infer it from the handoff ID, or accept a caller-supplied shipment identity when creating the request.
+- `FulfillmentLogisticsHandoff` is a separate coordination aggregate keyed by tenant and handoff request ID. It records the Warehouse work reference, Logistics-assigned shipment reference after acceptance, projected lifecycle and source version.
+- `FulfillmentLogisticsHandoffService` creates the handoff only after the order reaches the Warehouse-staged state and verifies that the Warehouse work reference maps to that same tenant/order.
+- `FulfillmentLogisticsHandoffRepository` must atomically persist the handoff record, command receipt and `fulfillment.logistics-handoff-requested.v1` outbox event.
+- Authenticated Logistics events are processed by `FulfillmentLogisticsShipmentEventHandler`. The handler authorizes the producer, validates event/schema identity, sequences the named source stream and commits the handoff projection with cursor, deduplication, receipt and outbox through `FulfillmentLogisticsEventRepository` atomically.
+
+The handoff projection is not a copy of the Logistics shipment aggregate. It stores only the coordination state Fulfillment needs. Carrier, tracking, route, delivery attempts, proof-of-delivery evidence and shipment operational history remain in Logistics.
+
+### Legacy compatibility
+
+The original `FulfillmentOrder.shipmentReference`, `HANDOFF_REQUESTED`, `SHIPPED` and `DELIVERED` transitions remain for existing callers and migrated data. The old application commands/domain transitions are deprecated for new integrations but are not removed or reinterpreted in this change. Consumers must migrate to the separate handoff contract and projection before a later version can remove legacy fields. Existing persisted shipment references must not be automatically reclassified as Logistics IDs without provenance review.
