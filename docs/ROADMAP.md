@@ -9,14 +9,20 @@
 
 ## M1 — Domain boundary hardening
 - [ ] Separate fulfillment coordination progress from Warehouse physical task execution.
-- [ ] Remove shipment/delivery authority from Fulfillment; retain only handoff coordination and external references.
+- [x] Introduce a separate Fulfillment handoff identity and projection; Logistics assigns shipment identity.
+- [x] Add a versioned outbound Logistics handoff request event and atomic handoff/outbox persistence port.
+- [x] Add authenticated Logistics shipment event contracts and projection handler.
+- [ ] Migrate existing consumers from legacy `FulfillmentOrder.shipmentReference` and shipment lifecycle commands.
+- [ ] Define versioned inbound demand contracts.
+- [x] Define versioned Warehouse work and Logistics handoff request contracts.
+- [x] Define tenant-scoped external event envelope and deterministic duplicate/stale/gap/conflict sequencing policy.
+- [x] Implement authenticated Warehouse progress handler for picked, packed and staged events.
 - [ ] Model partial allocation, split sourcing, backorders, substitutions and cancellation races explicitly.
-- [ ] Define versioned inbound demand contracts.\n- [x] Define versioned Warehouse work and Logistics handoff request contracts.\n- [x] Define tenant-scoped external event envelope and deterministic duplicate/stale/gap/conflict sequencing policy.\n- [ ] Implement source-authenticated event handlers that map validated Warehouse/Logistics payloads to compatibility projections.
+- [ ] Add production transport adapters and source-authentication integration; current authorizer is an SPI port.
 
 ## M2 — Production reliability
-- [ ] Implement production persistence and schema migrations.
-- [ ] Atomically persist aggregate, idempotency receipt and outbox.
-- [ ] Implement outbox dispatcher, retry policy, dead-letter handling and reconciliation.
+- [ ] Implement production persistence and schema migrations for order, handoff, inbox/cursor, command receipts and outbox.
+- [ ] Implement durable outbox dispatcher, retry policy, dead-letter handling and reconciliation.
 - [ ] Add PostgreSQL concurrency and migration integration tests.
 - [ ] Add durable saga recovery and operational runbooks.
 
