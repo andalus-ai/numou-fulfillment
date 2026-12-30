@@ -66,3 +66,20 @@ The `FulfillmentExternalEventRepository` port requires one atomic transaction fo
 ### Security and trust
 
 The transport adapter must authenticate the producer and authorize its source capability for the tenant and source aggregate. Envelope fields are not proof of identity or authorization. Tenant identity must be derived/verified from the authenticated transport context and compared with the envelope before invoking application logic.
+
+
+## Logistics handoff identity and shipment projection
+
+Fulfillment and Logistics use different identities and own different lifecycles:
+
+- `handoffRequestId` is generated/owned by Fulfillment. It identifies the coordination request and is stable across retries.
+- `logisticsShipmentId` is assigned/owned by Logistics. Fulfillment must not generate it, infer it from the handoff ID, or accept a caller-supplied shipment identity when creating the request.
+- `FulfillmentLogisticsHandoff` is a separate coordination aggregate keyed by tenant and handoff request ID. It records the Warehouse work reference, Logistics-assigned shipment reference after acceptance, projected lifecycle, and source version.
+- `FulfillmentLogisticsHandoffService` creates the handoff only after the Fulfillment order reaches the Warehouse-staged state. The handoff record and `fulfillment.logistics-handoff-requested.v1` outbox event must be persisted atomically by `FulfillmentLogisticsHandoffRepository`.
+- Authenticated Logistics events are processed by `FulfillmentLogisticsShipmentEventHandler`. The handler authorizes the producer, validates event/schema identity, sequences the named source stream and commits the handoff projection with cursor, deduplication, receipt and outbox using `FulfillmentLogisticsEventRepository` atomically.
+
+The handoff projection is intentionally not a copy of the Logistics shipment aggregate. It stores only the coordination state Fulfillment needs. Carrier, tracking, route, delivery attempts, proof-of-delivery evidence and shipment operational history remain in Logistics.
+
+### Legacy compatibility
+
+The original `FulfillmentOrder.shipmentReference`, `HANDOFF_REQUESTED`, `SHIPPED` and `DELIVERED` transitions remain for existing callers and migrated data. The old application commands/domain transitions are deprecated for new integrations but are not removed or reinterpreted in this change. Consumers must migrate to the separate handoff contract and projection before a later version can remove legacy fields. Existing persisted shipment references must not be automatically reclassified as Logistics IDs without provenance review.
