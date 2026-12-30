@@ -52,6 +52,22 @@ public record FulfillmentOutboxEvent(
                 "{\"shipmentReference\":\"" + json(shipmentReference) + "\"}", Instant.now());
     }
 
+    /** Outbound request to Logistics; contains a Fulfillment handoff ID, never a shipment ID. */
+    public static FulfillmentOutboxEvent logisticsHandoffRequested(LogisticsHandoffRequest request) {
+        StringBuilder payload = new StringBuilder("{")
+                .append("\\"contractVersion\\":1,")
+                .append("\\"handoffRequestId\\":\\"").append(json(request.handoffRequestId())).append("\\",")
+                .append("\\"fulfillmentId\\":\\"").append(json(request.fulfillmentId())).append("\\",")
+                .append("\\"fulfillmentVersion\\":").append(request.fulfillmentVersion()).append(',')
+                .append("\\"originatingReference\\":\\"").append(json(request.originatingReference())).append("\\",")
+                .append("\\"warehouseWorkReference\\":\\"").append(json(request.warehouseWorkReference())).append("\\",")
+                .append("\\"correlationId\\":\\"").append(json(request.correlationId())).append("\\",")
+                .append("\\"requestedAt\\":\\"").append(request.requestedAt()).append("\\"}");
+        return new FulfillmentOutboxEvent(UUID.randomUUID().toString(), request.tenantId(),
+                request.handoffRequestId(), 1,
+                "fulfillment.logistics-handoff-requested.v1", payload.toString(), Instant.now());
+    }
+
     public static FulfillmentOutboxEvent cancelled(String tenantId, String aggregateId, long version) {
         return new FulfillmentOutboxEvent(UUID.randomUUID().toString(), tenantId, aggregateId, version,
                 "fulfillment.cancelled.v1", "{}", Instant.now());
