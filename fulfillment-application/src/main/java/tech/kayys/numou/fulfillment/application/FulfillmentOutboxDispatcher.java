@@ -60,6 +60,9 @@ public final class FulfillmentOutboxDispatcher {
         for (FulfillmentOutboxMessage message : messages) {
             try {
                 publisher.publish(message);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Outbox dispatch interrupted; the current lease will expire and be reclaimed", interrupted);
             } catch (Exception failure) {
                 Instant failedAt = clock.instant();
                 String reason = errorText(failure);
