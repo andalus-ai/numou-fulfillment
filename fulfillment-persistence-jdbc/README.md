@@ -9,6 +9,7 @@ This module contains the PostgreSQL outbound adapters for Fulfillment order coor
 - `JdbcFulfillmentExternalEventRepository`: Warehouse progress inbox, message deduplication, contiguous stream cursor, order projection, command receipt and outbox in one transaction.
 - `JdbcFulfillmentLogisticsEventRepository`: Logistics shipment event inbox, message deduplication, contiguous stream cursor, handoff projection, command receipt and outbox in one transaction.
 - `JdbcFulfillmentEventStore`: shared stream-lock, inbox, cursor and outbox SQL primitives used by both inbound event adapters.
+- `JdbcFulfillmentOutboxRepository`: multi-worker PostgreSQL outbox claiming with `SKIP LOCKED`, lease ownership, retry scheduling and dead-letter transitions.
 
 ## Migrations
 
@@ -17,6 +18,7 @@ Apply migrations in order using the deployment migration runner:
 1. `V1__fulfillment_order_transactional_persistence.sql`
 2. `V2__fulfillment_logistics_handoff_persistence.sql`
 3. `V3__fulfillment_external_event_inbox_and_cursors.sql`
+4. `V4__fulfillment_outbox_delivery_state.sql`
 
 The handoff row has a tenant-scoped foreign key to its originating Fulfillment order. Shipment identity is nullable until Logistics accepts the handoff and assigns it.
 
@@ -29,6 +31,9 @@ The handoff row has a tenant-scoped foreign key to its originating Fulfillment o
 - Inbound Warehouse/Logistics processing commits projection, inbox record, cursor advancement, receipt and outbox event together.
 - Exact message retries return the stored result; conflicting message/fingerprint reuse is rejected.
 - A gap or stale cursor is not silently skipped.
+- Outbox workers claim bounded batches using row locks with `SKIP LOCKED`; claims have expiring owner leases.
+- Publication acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner.
+- Retry eligibility is stored separately from lease expiry; failed events use capped exponential backoff and eventually move to a terminal dead-letter state.
 
 ## Wiring
 
@@ -36,4 +41,4 @@ Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructor
 
 ## Remaining production work
 
-The outbox dispatcher, retry/backoff policy, poison/dead-letter handling, reconciliation workflow, operational metrics and deployment wiring remain separate milestones. PostgreSQL integration tests use Testcontainers and are skipped only when Docker is unavailable. The adapters are persistence implementations, not proof that transport authentication or production runtime composition is complete.
+The outbox dispatcher and bounded exponential retry/dead-letter transitions are implemented. Reconciliation workflow, operational metrics, publisher/broker adapters and deployment wiring remain separate milestones. PostgreSQL integration tests use Testcontainers and are skipped only when Docker is unavailable. The adapters are persistence implementations, not proof that transport authentication or production runtime composition is complete.
