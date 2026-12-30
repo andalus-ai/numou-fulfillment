@@ -5,13 +5,14 @@
 | `fulfillment-domain` | Fulfillment request identity, lifecycle and domain invariants | Commerce order, stock ledger, warehouse task, shipment or accounting records |
 | `fulfillment-spi` | Persistence and external capability ports; command receipt, saga and outbox contracts | Concrete HTTP, database, broker or provider implementations |
 | `fulfillment-application` | Use cases, allocation orchestration, reservation coordination and saga recovery | Direct database access, carrier execution or physical warehouse work |
+| `fulfillment-persistence-jdbc` | PostgreSQL adapters for orders, handoffs, inbox/cursors and transactional outbox | Domain policy, tenant identity resolution, broker authentication or runtime composition |
 
 ## Dependency direction
 
 ```
 fulfillment-application -> fulfillment-spi -> fulfillment-domain
 fulfillment-application --------------------> fulfillment-domain
-adapters (future) -> fulfillment-spi
+fulfillment-persistence-jdbc -> fulfillment-application + fulfillment-spi + fulfillment-domain
 runtime (future) -> application + selected adapters
 ```
 
