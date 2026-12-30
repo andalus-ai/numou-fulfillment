@@ -93,3 +93,12 @@ The handoff projection is not a copy of the Logistics shipment aggregate. It sto
 ### Legacy compatibility
 
 The original `FulfillmentOrder.shipmentReference`, `HANDOFF_REQUESTED`, `SHIPPED` and `DELIVERED` transitions remain for existing callers and migrated data. The old application commands/domain transitions are deprecated for new integrations but are not removed or reinterpreted in this change. Consumers must migrate to the separate handoff contract and projection before a later version can remove legacy fields. Existing persisted shipment references must not be automatically reclassified as Logistics IDs without provenance review.
+
+
+## PostgreSQL persistence boundary
+
+The optional `fulfillment-persistence-jdbc` module is an outbound adapter. It depends on the application/SPI and domain modules; neither domain nor application depends on JDBC. Its first increment implements `FulfillmentRepository` using PostgreSQL and the Flyway-style migration under `src/main/resources/db/migration`.
+
+The order snapshot, tenant-scoped command receipt and outbox append are committed in one JDBC transaction. Aggregate updates use a tenant + aggregate ID + expected-version predicate. Command keys are unique within a tenant; exact retries return the stored result snapshot, while a changed fingerprint is rejected. The adapter validates outbox tenant, aggregate identity and version before opening the transaction.
+
+This increment does **not** yet implement `FulfillmentLogisticsHandoffRepository`, `FulfillmentExternalEventRepository` or `FulfillmentLogisticsEventRepository`. Those need their own schema and atomic commit operations before Logistics handoff/event processing can be called production-persistent. It also does not include an outbox publisher/dispatcher. Do not wire the adapter as a complete production persistence solution until those capabilities and PostgreSQL integration tests are delivered.
