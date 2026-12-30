@@ -21,7 +21,8 @@
 - [ ] Add production transport adapters and source-authentication integration; current authorizer is an SPI port.
 
 ## M2 — Production reliability
-- [ ] Implement production persistence and schema migrations for order, handoff, inbox/cursor, command receipts and outbox.
+- [x] Add the PostgreSQL JDBC module, tenant-scoped Fulfillment order table, command receipts and transactional outbox for the base order repository.
+- [ ] Extend PostgreSQL persistence to the separate Logistics handoff aggregate and external-event inbox/cursors; these ports are not implemented by the first JDBC increment.
 - [ ] Implement durable outbox dispatcher, retry policy, dead-letter handling and reconciliation.
 - [ ] Add PostgreSQL concurrency and migration integration tests.
 - [ ] Add durable saga recovery and operational runbooks.
