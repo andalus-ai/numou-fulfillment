@@ -9,6 +9,8 @@ CREATE TABLE fulfillment_logistics_handoff (
     requested_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (tenant_id, handoff_request_id),
+    FOREIGN KEY (tenant_id, fulfillment_order_id)
+        REFERENCES fulfillment_order (tenant_id, fulfillment_order_id),
     CHECK ((status = 'REQUESTED' AND logistics_shipment_id IS NULL)
         OR status IN ('CANCELLED','FAILED')
         OR (status IN ('ACCEPTED','IN_TRANSIT','DELIVERED') AND logistics_shipment_id IS NOT NULL))
