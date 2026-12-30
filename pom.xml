@@ -13,6 +13,9 @@
     <packaging>pom</packaging>
     <name>Numou Fulfillment</name>
     <description>Industry-neutral demand fulfillment, allocation coordination and fulfillment lifecycle capability.</description>
+    <properties>
+        <numou.inventory.version>0.1.0-SNAPSHOT</numou.inventory.version>
+    </properties>
     <modules>
         <module>fulfillment-domain</module>
         <module>fulfillment-spi</module>
