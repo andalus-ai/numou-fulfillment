@@ -2,6 +2,8 @@ package tech.kayys.numou.fulfillment.application;
 
 import tech.kayys.numou.fulfillment.domain.FulfillmentLogisticsHandoff;
 
+import java.util.Optional;
+
 import java.util.Objects;
 
 /**
@@ -22,7 +24,7 @@ public final class FulfillmentLogisticsShipmentEventHandler {
         this.sequencer = Objects.requireNonNull(sequencer, "sequencer is required");
     }
 
-    public FulfillmentExternalEventHandlingResult handle(
+    public FulfillmentLogisticsEventHandlingResult handle(
             AuthenticatedFulfillmentProducer producer,
             FulfillmentIntegrationEnvelope envelope,
             LogisticsShipmentEventPayload payload) {
@@ -44,8 +46,8 @@ public final class FulfillmentLogisticsShipmentEventHandler {
                 envelope.source(), envelope.sourceAggregateId(), envelope.sourceStreamId()).orElse(null);
         var decision = sequencer.evaluate(envelope, java.util.Optional.ofNullable(cursor));
         if (!decision.shouldApply()) {
-            return new FulfillmentExternalEventHandlingResult(decision.disposition(),
-                    java.util.Optional.empty(), decision.expectedSourceSequence());
+            return new FulfillmentLogisticsEventHandlingResult(decision.disposition(),
+                    Optional.empty(), decision.expectedSourceSequence());
         }
 
         FulfillmentLogisticsHandoff current = events.findHandoff(envelope.tenantId(), payload.handoffRequestId())
@@ -56,10 +58,10 @@ public final class FulfillmentLogisticsShipmentEventHandler {
         FulfillmentLogisticsEventCommitResult committed = events.commitLogisticsEvent(
                 envelope.tenantId(), candidate, current.version(), new FulfillmentCommandKey(commandKey),
                 decision.eventFingerprint(), envelope, cursor == null ? 0 : cursor.lastAppliedSequence());
-        return new FulfillmentExternalEventHandlingResult(
+        return new FulfillmentLogisticsEventHandlingResult(
                 committed.replayed() ? FulfillmentExternalEventDisposition.DUPLICATE
                         : FulfillmentExternalEventDisposition.APPLY,
-                java.util.Optional.empty(), decision.expectedSourceSequence());
+                Optional.of(committed.handoff()), decision.expectedSourceSequence());
     }
 
     private static FulfillmentLogisticsHandoff apply(
