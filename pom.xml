@@ -17,6 +17,7 @@
         <module>fulfillment-domain</module>
         <module>fulfillment-spi</module>
         <module>fulfillment-application</module>
+        <module>fulfillment-integration-inventory</module>
     </modules>
     <distributionManagement>
         <repository>
