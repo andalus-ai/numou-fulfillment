@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.numou.fulfillment.domain.FulfillmentLine;
 import tech.kayys.numou.fulfillment.domain.FulfillmentLogisticsHandoff;
 import tech.kayys.numou.fulfillment.domain.FulfillmentOrder;
+import tech.kayys.numou.fulfillment.domain.FulfillmentOrderId;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -29,14 +30,20 @@ class FulfillmentLogisticsHandoffServiceTest {
         order = orderService.stage("tenant-a", order.id(), new FulfillmentCommandKey("stage"));
 
         var handoffRepository = new InMemoryHandoffRepository();
-        var service = new FulfillmentLogisticsHandoffService(orderRepository, handoffRepository);
-        var handoff = service.request("tenant-a", order.id(), "handoff-1", "warehouse-work-1",
-                "correlation-1", new FulfillmentCommandKey("handoff-request"));
+        var service = new FulfillmentLogisticsHandoffService(orderRepository, handoffRepository,
+                (tenant, reference) -> "tenant-a".equals(tenant) && "warehouse-work-1".equals(reference)
+                        ? Optional.of(order.id()) : Optional.empty());
+        var commandKey = new FulfillmentCommandKey("handoff-request");
+        var handoff = service.request("tenant-a", order.id(), "warehouse-work-1",
+                "correlation-1", commandKey);
+        var replay = service.request("tenant-a", order.id(), "warehouse-work-1",
+                "correlation-1", commandKey);
 
-        assertEquals("handoff-1", handoff.handoffRequestId());
+        assertEquals(handoff.handoffRequestId(), replay.handoffRequestId());
         assertNull(handoff.logisticsShipmentId());
         assertEquals("warehouse-work-1", handoff.warehouseWorkReference());
         assertEquals(1, handoffRepository.outbox.size());
+        assertEquals(handoff.handoffRequestId(), eventAggregateId(handoffRepository.outbox.get(0)));
         var event = handoffRepository.outbox.get(0);
         assertEquals("fulfillment.logistics-handoff-requested.v1", event.eventType());
         assertTrue(event.payload().contains("\"handoffRequestId\":\"handoff-1\""));
@@ -50,16 +57,19 @@ class FulfillmentLogisticsHandoffServiceTest {
         var orderService = new FulfillmentApplicationService(orderRepository);
         var order = orderService.request("tenant-a", new FulfillmentCommandKey("request-unready"),
                 "ORDER-UNREADY", List.of(FulfillmentLine.requested("line-1", "SKU-1", BigDecimal.ONE, "EA")));
-        var service = new FulfillmentLogisticsHandoffService(orderRepository, new InMemoryHandoffRepository());
+        var service = new FulfillmentLogisticsHandoffService(orderRepository, new InMemoryHandoffRepository(),
+                (tenant, reference) -> Optional.of(order.id()));
 
         assertThrows(IllegalStateException.class, () -> service.request("tenant-a", order.id(),
-                "handoff-unready", "warehouse-work-unready", "correlation-1",
-                new FulfillmentCommandKey("handoff-unready")));
+                "warehouse-work-unready", "correlation-1", new FulfillmentCommandKey("handoff-unready")));
     }
+
+    private static String eventAggregateId(FulfillmentOutboxEvent event) { return event.aggregateId(); }
 
     private static final class InMemoryHandoffRepository implements FulfillmentLogisticsHandoffRepository {
         private final Map<String, FulfillmentLogisticsHandoff> handoffs = new HashMap<>();
         private final Map<String, String> fingerprints = new HashMap<>();
+        private final Map<String, String> receiptHandoffIds = new HashMap<>();
         private final List<FulfillmentOutboxEvent> outbox = new java.util.ArrayList<>();
 
         @Override
@@ -78,16 +88,17 @@ class FulfillmentLogisticsHandoffServiceTest {
                     throw new FulfillmentIdempotencyConflictException("Handoff command key conflict");
                 }
                 return new FulfillmentLogisticsHandoffCreateResult(
-                        handoffs.get(handoff.tenantId() + ":" + handoff.handoffRequestId()), true);
+                        handoffs.get(receiptHandoffIds.get(receiptKey)), true);
             }
             String handoffKey = handoff.tenantId() + ":" + handoff.handoffRequestId();
             if (handoffs.containsKey(handoffKey)) throw new FulfillmentIdempotencyConflictException("Handoff ID already exists");
             if (!event.tenantId().equals(handoff.tenantId())
-                    || !event.aggregateId().equals(handoff.fulfillmentOrderId().value())) {
+                    || !event.aggregateId().equals(handoff.handoffRequestId())) {
                 throw new IllegalArgumentException("Outbox event does not match handoff");
             }
             handoffs.put(handoffKey, handoff);
             fingerprints.put(receiptKey, fingerprint);
+            receiptHandoffIds.put(receiptKey, handoffKey);
             outbox.add(event);
             return new FulfillmentLogisticsHandoffCreateResult(handoff, false);
         }
