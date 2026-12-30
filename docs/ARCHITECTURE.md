@@ -66,3 +66,12 @@ The `FulfillmentExternalEventRepository` port requires one atomic transaction fo
 ### Security and trust
 
 The transport adapter must authenticate the producer and authorize its source capability for the tenant and source aggregate. Envelope fields are not proof of identity or authorization. Tenant identity must be derived/verified from the authenticated transport context and compared with the envelope before invoking application logic.
+
+
+## Inventory reservation adapter
+
+`fulfillment-integration-inventory` is the concrete anti-corruption adapter for the `InventoryReservationGateway` port. It depends on Inventory's tenant-scoped application facade and maps opaque item, warehouse, and reservation references at the boundary. Fulfillment never writes stock movements, calculates availability, or owns reservation state.
+
+Reservation commands use a stable Inventory command key with the `fulfillment:reservation` scope; Inventory adds tenant scope internally and enforces payload-bound idempotency. Recovery uses the same command key. Release delegates to Inventory's tenant-checked `releaseReservationIfActive` transition, which is safe to repeat for an already released or expired reservation. The gateway's release idempotency key is required for caller correlation but is not represented as a separate durable Inventory command receipt.
+
+This module is an integration adapter, not a dependency of Fulfillment domain/application core. Keep Inventory dependencies out of the core reactor modules.
