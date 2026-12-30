@@ -79,14 +79,19 @@ public record FulfillmentOrder(
         return revise(FulfillmentStatus.STAGED, lines, shipmentReference);
     }
 
-    /** Requests carrier/dispatch handoff; the order is not marked shipped yet. */
+    /**
+     * Legacy compatibility transition. New integrations must use FulfillmentLogisticsHandoff,
+     * whose request identity is distinct from the Logistics-assigned shipment identity.
+     */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder requestShipmentHandoff(String shipmentReference) {
         requireStatus(FulfillmentStatus.STAGED);
         return revise(FulfillmentStatus.HANDOFF_REQUESTED, lines,
                 requireText(shipmentReference, "shipmentReference"));
     }
 
-    /** Confirms that the physical carrier handoff has occurred. */
+    /** Legacy compatibility transition; Logistics events must update FulfillmentLogisticsHandoff instead. */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder ship(String shipmentReference) {
         requireStatus(FulfillmentStatus.HANDOFF_REQUESTED);
         String requestedReference = requireText(this.shipmentReference, "shipmentReference");
@@ -97,6 +102,8 @@ public record FulfillmentOrder(
         return revise(FulfillmentStatus.SHIPPED, lines, confirmedReference);
     }
 
+    /** Legacy aggregate delivery state; use the Logistics handoff projection for new integrations. */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder deliver() {
         requireStatus(FulfillmentStatus.SHIPPED);
         return revise(FulfillmentStatus.DELIVERED, lines, shipmentReference);
