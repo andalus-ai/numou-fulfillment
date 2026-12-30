@@ -43,15 +43,15 @@ public final class JdbcFulfillmentOutboxRepository implements FulfillmentOutboxR
                     LIMIT ?
                     FOR UPDATE SKIP LOCKED
                 )
-                UPDATE fulfillment_outbox_event AS event
+                UPDATE fulfillment_outbox_event AS outbox
                    SET claim_owner = ?,
                        claim_until = ?,
-                       delivery_attempts = event.delivery_attempts + 1
+                       delivery_attempts = outbox.delivery_attempts + 1
                   FROM candidates
-                 WHERE event.event_id = candidates.event_id
-                RETURNING event.event_id, event.tenant_id, event.aggregate_id,
-                          event.aggregate_version, event.event_type, event.payload,
-                          event.occurred_at, event.delivery_attempts
+                 WHERE outbox.event_id = candidates.event_id
+                RETURNING outbox.event_id, outbox.tenant_id, outbox.aggregate_id,
+                          outbox.aggregate_version, outbox.event_type, outbox.payload,
+                          outbox.occurred_at, outbox.delivery_attempts
                 """;
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(false);
