@@ -64,7 +64,7 @@ public record FulfillmentOutboxEvent(
                 .append("\\"correlationId\\":\\"").append(json(request.correlationId())).append("\\",")
                 .append("\\"requestedAt\\":\\"").append(request.requestedAt()).append("\\"}");
         return new FulfillmentOutboxEvent(UUID.randomUUID().toString(), request.tenantId(),
-                request.fulfillmentId(), request.fulfillmentVersion(),
+                request.handoffRequestId(), 1,
                 "fulfillment.logistics-handoff-requested.v1", payload.toString(), Instant.now());
     }
 
