@@ -20,7 +20,7 @@
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-inventory-application</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>${numou.inventory.version}</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
