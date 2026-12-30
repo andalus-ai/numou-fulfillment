@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers(disabledWithoutDocker = true)
 class JdbcFulfillmentOutboxRepositoryPostgresTest {
-    private static final Instant NOW = Instant.parse("2026-12-30T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2027-01-01T12:00:00Z");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
