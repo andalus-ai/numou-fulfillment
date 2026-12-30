@@ -45,7 +45,7 @@ class TenantScopedInventoryReservationGatewayTest {
         gateway.release("tenant-a", reservationId, "release-42");
         gateway.release("tenant-a", reservationId, "release-42");
 
-        assertEquals(ReservationStatus.RELEASED, reservations.get(reservationId).status());
+        assertEquals(ReservationStatus.RELEASED, reservations.values().stream()\n                .filter(value -> value.id().value().equals(reservationId))\n                .findFirst().orElseThrow().status());
     }
 
     @Test
@@ -73,7 +73,7 @@ class TenantScopedInventoryReservationGatewayTest {
                             }
                             yield existing;
                         }
-                        reservations.put(candidate.id().value(), candidate);
+                        reservations.put(commandKey(args[0]), candidate);
                         yield candidate;
                     }
                     case "findReservationByCommandKey" -> {
@@ -85,7 +85,7 @@ class TenantScopedInventoryReservationGatewayTest {
                             .findFirst().orElseThrow();
                     case "updateReservation" -> {
                         InventoryReservation updated = (InventoryReservation) args[0];
-                        reservations.put(updated.id().value(), updated);
+                        String command = reservations.entrySet().stream()\n                                .filter(entry -> entry.getValue().id().equals(updated.id()))\n                                .map(Map.Entry::getKey).findFirst().orElseThrow();\n                        reservations.put(command, updated);
                         yield updated;
                     }
                     case "findReservations", "findByItemAndWarehouse", "findByItem" -> List.of();
