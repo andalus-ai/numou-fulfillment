@@ -59,10 +59,16 @@ public record FulfillmentLogisticsHandoff(
     public static FulfillmentLogisticsHandoff request(
             String tenantId, String handoffRequestId, FulfillmentOrderId fulfillmentOrderId,
             String warehouseWorkReference) {
-        Instant now = Instant.now();
+        return request(tenantId, handoffRequestId, fulfillmentOrderId, warehouseWorkReference, Instant.now());
+    }
+
+    public static FulfillmentLogisticsHandoff request(
+            String tenantId, String handoffRequestId, FulfillmentOrderId fulfillmentOrderId,
+            String warehouseWorkReference, Instant requestedAt) {
+        Objects.requireNonNull(requestedAt, "requestedAt is required");
         return new FulfillmentLogisticsHandoff(tenantId, handoffRequestId, fulfillmentOrderId,
                 warehouseWorkReference, FulfillmentLogisticsHandoffStatus.REQUESTED,
-                null, now, now, null, null, 1);
+                null, requestedAt, requestedAt, null, null, 1);
     }
 
     /** Called only for a validated Logistics shipment-created/accepted event. */
