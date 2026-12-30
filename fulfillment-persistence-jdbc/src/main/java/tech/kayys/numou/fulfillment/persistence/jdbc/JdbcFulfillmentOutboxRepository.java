@@ -94,7 +94,18 @@ public final class JdbcFulfillmentOutboxRepository implements FulfillmentOutboxR
         String sql = "UPDATE fulfillment_outbox_event SET published_at=?,claim_owner=NULL,claim_until=NULL,"
                 + "last_error=NULL WHERE event_id=? AND claim_owner=? AND claim_until>? "
                 + "AND published_at IS NULL AND dead_lettered_at IS NULL";
-        updateLeaseOwned(sql, id, worker, publishedAt, null, null, "acknowledge publication");
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.from(publishedAt));
+            statement.setString(2, id);
+            statement.setString(3, worker);
+            statement.setTimestamp(4, Timestamp.from(publishedAt));
+            if (statement.executeUpdate() != 1)
+                throw new FulfillmentOutboxLeaseLostException(
+                        "Cannot acknowledge publication without a current lease: " + id);
+        } catch (SQLException e) {
+            throw failure("acknowledge outbox publication", e);
+        }
     }
 
     @Override
@@ -110,7 +121,19 @@ public final class JdbcFulfillmentOutboxRepository implements FulfillmentOutboxR
         String sql = "UPDATE fulfillment_outbox_event SET claim_owner=NULL,claim_until=NULL,"
                 + "next_attempt_at=?,last_error=? WHERE event_id=? AND claim_owner=? AND claim_until>? "
                 + "AND published_at IS NULL AND dead_lettered_at IS NULL";
-        updateLeaseOwned(sql, id, worker, failedAt, nextAttemptAt, reason, "schedule outbox retry");
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.from(nextAttemptAt));
+            statement.setString(2, reason);
+            statement.setString(3, id);
+            statement.setString(4, worker);
+            statement.setTimestamp(5, Timestamp.from(failedAt));
+            if (statement.executeUpdate() != 1)
+                throw new FulfillmentOutboxLeaseLostException(
+                        "Cannot schedule retry without a current lease: " + id);
+        } catch (SQLException e) {
+            throw failure("schedule outbox retry", e);
+        }
     }
 
     @Override
@@ -134,29 +157,6 @@ public final class JdbcFulfillmentOutboxRepository implements FulfillmentOutboxR
                 throw new FulfillmentOutboxLeaseLostException("Cannot dead-letter event without a current lease: " + id);
         } catch (SQLException e) {
             throw failure("dead-letter outbox event", e);
-        }
-    }
-
-    private void updateLeaseOwned(String sql, String id, String worker, Instant leaseCheck,
-                                  Instant value, String detail, String operation) {
-        try (Connection c = dataSource.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
-            if (operation.equals("acknowledge publication")) {
-                p.setTimestamp(1, Timestamp.from(leaseCheck));
-                p.setString(2, id);
-                p.setString(3, worker);
-                p.setTimestamp(4, Timestamp.from(leaseCheck));
-            } else {
-                p.setTimestamp(1, Timestamp.from(value));
-                p.setString(2, detail);
-                p.setString(3, id);
-                p.setString(4, worker);
-                p.setTimestamp(5, Timestamp.from(leaseCheck));
-            }
-            if (p.executeUpdate() != 1)
-                throw new FulfillmentOutboxLeaseLostException(
-                        "Cannot " + operation + " without a current lease: " + id);
-        } catch (SQLException e) {
-            throw failure(operation, e);
         }
     }
 
