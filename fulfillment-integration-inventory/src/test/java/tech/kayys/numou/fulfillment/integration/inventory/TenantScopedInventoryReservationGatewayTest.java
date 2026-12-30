@@ -51,6 +51,29 @@ class TenantScopedInventoryReservationGatewayTest {
     }
 
     @Test
+    void identicalCommandKeysRemainIsolatedAcrossTenants() {
+        Map<String, InventoryReservation> reservations = new HashMap<>();
+        InventoryRepository repository = repository(reservations);
+        TenantScopedInventoryReservationGateway gateway =
+                new TenantScopedInventoryReservationGateway(new TenantScopedInventoryService(tenant -> repository));
+
+        String tenantAReservation = gateway.reserve(
+                "tenant-a", "item-1", "warehouse-1", BigDecimal.ONE,
+                "EA", "fulfillment-tenant-a", null, "same-command"
+        );
+        String tenantBReservation = gateway.reserve(
+                "tenant-b", "item-1", "warehouse-1", BigDecimal.ONE,
+                "EA", "fulfillment-tenant-b", null, "same-command"
+        );
+
+        assertNotEquals(tenantAReservation, tenantBReservation);
+        assertEquals(Optional.of(tenantAReservation),
+                gateway.findReservationIdByCommandKey("tenant-a", "same-command"));
+        assertEquals(Optional.of(tenantBReservation),
+                gateway.findReservationIdByCommandKey("tenant-b", "same-command"));
+    }
+
+    @Test
     void rejectsBlankTenantAndCommandKeysBeforeCallingInventory() {
         TenantScopedInventoryReservationGateway gateway =
                 new TenantScopedInventoryReservationGateway(new TenantScopedInventoryService(tenant -> {
