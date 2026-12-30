@@ -1,25 +1,39 @@
 # Fulfillment PostgreSQL JDBC Persistence
 
-This module provides the first production-persistence increment for the Fulfillment bounded context.
+This module contains the PostgreSQL outbound adapters for Fulfillment order coordination and authenticated Warehouse/Logistics event projections.
 
-## Scope
+## Implemented adapters
 
-- Implements `FulfillmentRepository` for the Fulfillment order aggregate.
-- Stores tenant-scoped order snapshots and command receipts.
-- Appends outbox events in the same database transaction as the aggregate update and command receipt.
-- Uses optimistic aggregate version checks and a tenant-scoped unique command key.
-- Includes the initial PostgreSQL schema migration at `src/main/resources/db/migration/V1__fulfillment_order_transactional_persistence.sql`.
+- `JdbcFulfillmentRepository`: tenant-scoped order snapshots, optimistic aggregate versions, command receipts and transactional outbox.
+- `JdbcFulfillmentLogisticsHandoffRepository`: separate handoff projection, stable command replay and atomic handoff/receipt/outbox creation.
+- `JdbcFulfillmentExternalEventRepository`: Warehouse progress inbox, message deduplication, contiguous stream cursor, order projection, command receipt and outbox in one transaction.
+- `JdbcFulfillmentLogisticsEventRepository`: Logistics shipment event inbox, message deduplication, contiguous stream cursor, handoff projection, command receipt and outbox in one transaction.
+- `JdbcFulfillmentEventStore`: shared stream-lock, inbox, cursor and outbox SQL primitives used by both inbound event adapters.
+
+## Migrations
+
+Apply migrations in order using the deployment migration runner:
+
+1. `V1__fulfillment_order_transactional_persistence.sql`
+2. `V2__fulfillment_logistics_handoff_persistence.sql`
+3. `V3__fulfillment_external_event_inbox_and_cursors.sql`
+
+The handoff row has a tenant-scoped foreign key to its originating Fulfillment order. Shipment identity is nullable until Logistics accepts the handoff and assigns it.
+
+## Transaction guarantees
+
+- Tenant identity is part of all aggregate, receipt, inbox and cursor keys.
+- Aggregate changes use optimistic version predicates.
+- Tenant-scoped command keys and stream-scoped PostgreSQL advisory transaction locks serialize concurrent first attempts and retries.
+- Handoff creation commits the handoff, command receipt and outbound request event together.
+- Inbound Warehouse/Logistics processing commits projection, inbox record, cursor advancement, receipt and outbox event together.
+- Exact message retries return the stored result; conflicting message/fingerprint reuse is rejected.
+- A gap or stale cursor is not silently skipped.
 
 ## Wiring
 
-Provide a PostgreSQL-backed `javax.sql.DataSource` to `JdbcFulfillmentRepository`. Apply the SQL migration with the deployment's migration runner before enabling the adapter. The module intentionally does not own DataSource creation, credentials, pooling, tenant identity resolution, or application startup.
+Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. This module does not own credentials, connection pooling, tenant identity resolution, migration execution, application startup or broker authentication.
 
-## Explicit limitations
+## Remaining production work
 
-This is not yet the complete persistence adapter for Fulfillment. The following SPI ports remain unimplemented:
-
-- `FulfillmentLogisticsHandoffRepository`
-- `FulfillmentExternalEventRepository`
-- `FulfillmentLogisticsEventRepository`
-
-The durable outbox publisher/dispatcher, dead-letter/reconciliation workflow, and PostgreSQL concurrency/integration tests are also pending. Do not represent those capabilities as production-ready based on this module alone.
+The outbox dispatcher, retry/backoff policy, poison/dead-letter handling, reconciliation workflow, operational metrics and deployment wiring remain separate milestones. PostgreSQL integration tests use Testcontainers and are skipped only when Docker is unavailable. The adapters are persistence implementations, not proof that transport authentication or production runtime composition is complete.
