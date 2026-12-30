@@ -47,7 +47,7 @@ class FulfillmentLogisticsHandoffServiceTest {
         assertEquals(handoff.handoffRequestId(), eventAggregateId(handoffRepository.outbox.get(0)));
         var event = handoffRepository.outbox.get(0);
         assertEquals("fulfillment.logistics-handoff-requested.v1", event.eventType());
-        assertTrue(event.payload().contains("\\\"handoffRequestId\\\":\\\"" + handoff.handoffRequestId() + "\\\""));
+        assertTrue(event.payload().contains("\"handoffRequestId\":\"" + handoff.handoffRequestId() + "\""));
         assertFalse(event.payload().contains("shipmentReference"));
         assertFalse(event.payload().contains("logisticsShipmentId"));
     }
