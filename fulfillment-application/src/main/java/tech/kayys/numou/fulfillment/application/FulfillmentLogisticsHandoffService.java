@@ -41,12 +41,6 @@ public final class FulfillmentLogisticsHandoffService {
         Objects.requireNonNull(commandKey, "commandKey is required");
 
         String fingerprint = fingerprint(tenant, orderId.value(), handoffId, warehouseReference, correlation);
-        var existing = handoffs.find(tenant, handoffId);
-        if (existing.isPresent()) {
-            // The durable adapter enforces command-key/fingerprint equality during create as well.
-            return existing.get();
-        }
-
         FulfillmentOrder order = orders.find(tenant, orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Fulfillment order not found for tenant"));
         if (order.status() != FulfillmentStatus.STAGED) {
