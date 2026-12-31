@@ -8,6 +8,7 @@ import tech.kayys.numou.fulfillment.application.FulfillmentConcurrencyException;
 import javax.sql.DataSource;
 import java.sql.*;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /** PostgreSQL persistence for tenant-scoped allocation saga progress and recovery scans. */
@@ -26,6 +27,7 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
         String order = required(orderId, "orderId", 160);
         String warehouse = required(warehouseReference, "warehouseReference", 200);
         Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
+        reservationExpiresAt = reservationExpiresAt.truncatedTo(ChronoUnit.MICROS);
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(false);
             try {
