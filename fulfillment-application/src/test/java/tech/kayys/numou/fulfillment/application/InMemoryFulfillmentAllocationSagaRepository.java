@@ -12,13 +12,13 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
     private final Map<String, FulfillmentAllocationSaga> sagas = new HashMap<>();
 
     @Override
-    public synchronized FulfillmentAllocationSaga beginOrLoad(String tenantId, String workflowKey, String orderId, String warehouseReference,
+    public synchronized FulfillmentAllocationSaga beginOrLoad(String tenantId, String workflowKey, String orderId, String warehouseReference, String requestFingerprint,
                                                                Instant expiresAt) {
         expiresAt = expiresAt.truncatedTo(ChronoUnit.MICROS);
         String key = key(tenantId, workflowKey);
         FulfillmentAllocationSaga existing = sagas.get(key);
         if (existing != null) {
-            assertSameInputs(existing, orderId, warehouseReference, expiresAt);
+            assertSameInputs(existing, orderId, warehouseReference, requestFingerprint, expiresAt);
             return existing;
         }
         boolean active = sagas.values().stream().anyMatch(s -> s.tenantId().equals(tenantId)
@@ -26,7 +26,7 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
                 && s.status() != AllocationSagaStatus.COMPLETED
                 && s.status() != AllocationSagaStatus.COMPENSATED);
         if (active) throw new IllegalStateException("another allocation saga is active");
-        FulfillmentAllocationSaga created = FulfillmentAllocationSaga.start(tenantId, workflowKey, orderId, warehouseReference, expiresAt);
+        FulfillmentAllocationSaga created = FulfillmentAllocationSaga.start(tenantId, workflowKey, orderId, warehouseReference, requestFingerprint, expiresAt);
         sagas.put(key, created);
         return created;
     }
@@ -47,8 +47,9 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
     }
 
     private static void assertSameInputs(FulfillmentAllocationSaga existing, String orderId,
-                                         String warehouseReference, Instant expiresAt) {
+                                         String warehouseReference, String requestFingerprint, Instant expiresAt) {
         if (!existing.orderId().equals(orderId) || !existing.warehouseReference().equals(warehouseReference)
+                || !existing.requestFingerprint().equals(requestFingerprint)
                 || !existing.reservationExpiresAt().equals(expiresAt)) {
             throw new IllegalStateException("workflow key reused with different allocation inputs");
         }
@@ -64,6 +65,7 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
         if (candidate.version() != expectedVersion + 1) throw new IllegalArgumentException("Invalid saga version");
         if (!current.orderId().equals(candidate.orderId())
                 || !current.warehouseReference().equals(candidate.warehouseReference())
+                || !current.requestFingerprint().equals(candidate.requestFingerprint())
                 || !current.reservationExpiresAt().equals(candidate.reservationExpiresAt())
                 || !candidate.reservationIdsByLine().entrySet().containsAll(current.reservationIdsByLine().entrySet()))
             throw new IllegalArgumentException("Saga identity and recorded reservations are immutable");
