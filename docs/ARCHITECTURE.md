@@ -132,7 +132,7 @@ This workflow does not silently rewrite event payloads or create a replacement e
 
 ## Allocation saga persistence and recovery
 
-`FulfillmentAllocationSaga` stores only Fulfillment's coordination progress: workflow identity, originating order, warehouse reference, reservation expiry, status/version and the Inventory reservation IDs observed for each order line. It does not own reservation status, stock balances or stock movements.
+`FulfillmentAllocationSaga` stores only Fulfillment's coordination progress: workflow identity, originating order, warehouse reference, reservation expiry, a SHA-256 fingerprint of the sorted requested line inputs, status/version and the Inventory reservation IDs observed for each order line. It does not own reservation status, stock balances or stock movements.
 
 `JdbcFulfillmentAllocationSagaRepository` persists the saga and append-only reservation references in PostgreSQL. Tenant/workflow is unique; a partial unique index prevents more than one non-terminal allocation saga for a tenant/order. State changes use optimistic versions and persist status plus newly observed reservation IDs atomically.
 
