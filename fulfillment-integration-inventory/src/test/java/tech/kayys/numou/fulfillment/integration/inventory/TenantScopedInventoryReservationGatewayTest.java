@@ -74,6 +74,27 @@ class TenantScopedInventoryReservationGatewayTest {
     }
 
     @Test
+    void releaseCommandKeyIsBoundToOneReservation() {
+        Map<String, InventoryReservation> reservations = new HashMap<>();
+        TenantScopedInventoryReservationGateway gateway =
+                new TenantScopedInventoryReservationGateway(new TenantScopedInventoryService(
+                        tenant -> repository(reservations)));
+
+        String first = gateway.reserve("tenant-a", "item-1", "warehouse-1", BigDecimal.ONE,
+                "EA", "line-1", null, "reserve-1");
+        String second = gateway.reserve("tenant-a", "item-1", "warehouse-1", BigDecimal.ONE,
+                "EA", "line-2", null, "reserve-2");
+
+        gateway.release("tenant-a", first, "release-shared");
+        assertThrows(IllegalArgumentException.class,
+                () -> gateway.release("tenant-a", second, "release-shared"));
+        assertEquals(ReservationStatus.RELEASED, reservations.values().stream()
+                .filter(value -> value.id().value().equals(first)).findFirst().orElseThrow().status());
+        assertEquals(ReservationStatus.ACTIVE, reservations.values().stream()
+                .filter(value -> value.id().value().equals(second)).findFirst().orElseThrow().status());
+    }
+
+    @Test
     void rejectsBlankTenantAndCommandKeysBeforeCallingInventory() {
         TenantScopedInventoryReservationGateway gateway =
                 new TenantScopedInventoryReservationGateway(new TenantScopedInventoryService(tenant -> {
@@ -85,6 +106,7 @@ class TenantScopedInventoryReservationGatewayTest {
     }
 
     private static InventoryRepository repository(Map<String, InventoryReservation> reservations) {
+        Map<String, String> releaseCommands = new HashMap<>();
         return (InventoryRepository) Proxy.newProxyInstance(
                 InventoryRepository.class.getClassLoader(),
                 new Class<?>[]{InventoryRepository.class},
@@ -115,6 +137,27 @@ class TenantScopedInventoryReservationGatewayTest {
                                 .map(Map.Entry::getKey).findFirst().orElseThrow();
                         reservations.put(command, updated);
                         yield updated;
+                    }
+                    case "releaseReservationIfActive" -> {
+                        String command = args[0].toString();
+                        String reservationId = ((tech.kayys.numou.inventory.domain.reservation.ReservationId) args[1]).value();
+                        String prior = releaseCommands.get(command);
+                        if (prior != null && !prior.equals(reservationId)) {
+                            throw new IllegalArgumentException("Idempotency key payload mismatch: reservation differs");
+                        }
+                        Map.Entry<String, InventoryReservation> entry = reservations.entrySet().stream()
+                                .filter(value -> value.getValue().id().value().equals(reservationId))
+                                .findFirst().orElseThrow();
+                        InventoryReservation current = entry.getValue();
+                        if (current.status() == ReservationStatus.ACTIVE) {
+                            current = current.release();
+                            reservations.put(entry.getKey(), current);
+                        } else if (current.status() != ReservationStatus.RELEASED
+                                && current.status() != ReservationStatus.EXPIRED) {
+                            throw new IllegalStateException("Reservation cannot be released from " + current.status());
+                        }
+                        releaseCommands.putIfAbsent(command, reservationId);
+                        yield current;
                     }
                     case "findReservations", "findByItemAndWarehouse", "findByItem" -> List.of();
                     case "toString" -> "TestInventoryRepository";
