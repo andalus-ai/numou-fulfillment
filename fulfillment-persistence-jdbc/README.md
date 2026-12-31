@@ -1,15 +1,39 @@
 # Fulfillment PostgreSQL JDBC Persistence
 
-This module provides the PostgreSQL persistence adapters for the Fulfillment bounded context.
+This module contains the PostgreSQL outbound adapters for Fulfillment order coordination and authenticated Warehouse/Logistics event projections.
 
-## Scope
-- Implements `FulfillmentRepository` for tenant-scoped Fulfillment order snapshots, command receipts and transactional outbox append.
-- Implements `FulfillmentLogisticsHandoffRepository` for the separate Fulfillment-owned Logistics handoff projection.
-- Migration V1 creates order/receipt/outbox tables; V2 adds handoff storage and durable external-event inbox/cursor schema.
-- Uses optimistic aggregate version checks and tenant-scoped command idempotency.
+## Implemented adapters
+
+- `JdbcFulfillmentRepository`: tenant-scoped order snapshots, optimistic aggregate versions, command receipts and transactional outbox.
+- `JdbcFulfillmentLogisticsHandoffRepository`: separate handoff projection, stable command replay and atomic handoff/receipt/outbox creation.
+- `JdbcFulfillmentExternalEventRepository`: Warehouse progress inbox, message deduplication, contiguous stream cursor, order projection, command receipt and outbox in one transaction.
+- `JdbcFulfillmentLogisticsEventRepository`: Logistics shipment event inbox, message deduplication, contiguous stream cursor, handoff projection, command receipt and outbox in one transaction.
+- `JdbcFulfillmentEventStore`: shared stream-lock, inbox, cursor and outbox SQL primitives used by both inbound event adapters.
+
+## Migrations
+
+Apply migrations in order using the deployment migration runner:
+
+1. `V1__fulfillment_order_transactional_persistence.sql`
+2. `V2__fulfillment_logistics_handoff_persistence.sql`
+3. `V3__fulfillment_external_event_inbox_and_cursors.sql`
+
+The handoff row has a tenant-scoped foreign key to its originating Fulfillment order. Shipment identity is nullable until Logistics accepts the handoff and assigns it.
+
+## Transaction guarantees
+
+- Tenant identity is part of all aggregate, receipt, inbox and cursor keys.
+- Aggregate changes use optimistic version predicates.
+- Tenant-scoped command keys and stream-scoped PostgreSQL advisory transaction locks serialize concurrent first attempts and retries.
+- Handoff creation commits the handoff, command receipt and outbound request event together.
+- Inbound Warehouse/Logistics processing commits projection, inbox record, cursor advancement, receipt and outbox event together.
+- Exact message retries return the stored result; conflicting message/fingerprint reuse is rejected.
+- A gap or stale cursor is not silently skipped.
 
 ## Wiring
-Provide a PostgreSQL-backed `javax.sql.DataSource` to the JDBC repositories. Apply migrations with the deployment migration runner before enabling the adapters. This module does not own DataSource creation, credentials, pooling, tenant identity resolution, source authentication or application startup.
 
-## Explicit limitations
-The V2 inbox/cursor tables are schema groundwork only. The atomic JDBC implementations of `FulfillmentExternalEventRepository` and `FulfillmentLogisticsEventRepository` remain pending, as do the durable outbox dispatcher, dead-letter/reconciliation workflow, and PostgreSQL integration/concurrency/tenant-isolation tests. Do not represent the persistence layer as production-complete.
+Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. This module does not own credentials, connection pooling, tenant identity resolution, migration execution, application startup or broker authentication.
+
+## Remaining production work
+
+The outbox dispatcher, retry/backoff policy, poison/dead-letter handling, reconciliation workflow, operational metrics and deployment wiring remain separate milestones. PostgreSQL integration tests use Testcontainers and are skipped only when Docker is unavailable. The adapters are persistence implementations, not proof that transport authentication or production runtime composition is complete.
