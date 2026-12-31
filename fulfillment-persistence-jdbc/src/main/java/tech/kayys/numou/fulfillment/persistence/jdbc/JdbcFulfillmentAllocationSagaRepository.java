@@ -249,6 +249,14 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
                 || candidate.updatedAt().isBefore(current.updatedAt())) {
             throw new IllegalArgumentException("Allocation saga identity and immutable inputs cannot change");
         }
+        if (candidate.status() != current.status()) {
+            current.transition(candidate.status());
+        }
+        boolean addsReservations = !candidate.reservationIdsByLine().keySet()
+                .equals(current.reservationIdsByLine().keySet());
+        if (addsReservations && current.status() != AllocationSagaStatus.RESERVING) {
+            throw new IllegalArgumentException("Reservations may only be appended while RESERVING");
+        }
         for (Map.Entry<String, String> entry : current.reservationIdsByLine().entrySet()) {
             if (!entry.getValue().equals(candidate.reservationIdsByLine().get(entry.getKey()))) {
                 throw new IllegalArgumentException("Recorded reservation identities cannot change");
