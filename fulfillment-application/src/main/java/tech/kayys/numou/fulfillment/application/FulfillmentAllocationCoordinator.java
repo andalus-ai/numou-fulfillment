@@ -11,6 +11,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -52,9 +54,11 @@ public final class FulfillmentAllocationCoordinator {
         if (existingSaga.isEmpty() && order.lines().stream().anyMatch(line -> line.allocatedQuantity().signum() > 0)) {
             throw new IllegalStateException("A new allocation workflow cannot overwrite existing allocations");
         }
-        FulfillmentAllocationSaga saga = sagas.beginOrLoad(tenant, workflowKey.value(), orderId.value(), warehouse, expiresAt);
+        String requestFingerprint = allocationFingerprint(order, warehouse, expiresAt);
+        FulfillmentAllocationSaga saga = sagas.beginOrLoad(tenant, workflowKey.value(), orderId.value(), warehouse, requestFingerprint, expiresAt);
         if (!saga.orderId().equals(orderId.value())) throw new IllegalStateException("Workflow key belongs to another order");
-        if (!saga.warehouseReference().equals(warehouse) || !saga.reservationExpiresAt().equals(expiresAt))
+        if (!saga.warehouseReference().equals(warehouse) || !saga.requestFingerprint().equals(requestFingerprint)
+                || !saga.reservationExpiresAt().equals(expiresAt))
             throw new IllegalStateException("Workflow key reused with different allocation inputs");
         if (saga.status() == AllocationSagaStatus.COMPLETED) return order;
         if (saga.status() == AllocationSagaStatus.COMPENSATED) {
@@ -159,6 +163,23 @@ public final class FulfillmentAllocationCoordinator {
 
     private static String allocationConfirmationKey(String tenant, String workflowKey, String lineId) {
         return "fulfillment-allocation:" + digest(tenant, workflowKey, lineId);
+    }
+
+    private static String allocationFingerprint(FulfillmentOrder order, String warehouse, Instant expiresAt) {
+        List<String> values = new ArrayList<>();
+        values.add(order.id().value());
+        values.add(warehouse);
+        values.add(expiresAt.toString());
+        List<FulfillmentLine> lines = order.lines().stream()
+                .sorted(Comparator.comparing(FulfillmentLine::lineId)).toList();
+        values.add(Integer.toString(lines.size()));
+        for (FulfillmentLine line : lines) {
+            values.add(line.lineId());
+            values.add(line.itemReference());
+            values.add(line.requestedQuantity().toPlainString());
+            values.add(line.uom());
+        }
+        return digest(values.toArray(String[]::new));
     }
 
     private static String digest(String... values) {
