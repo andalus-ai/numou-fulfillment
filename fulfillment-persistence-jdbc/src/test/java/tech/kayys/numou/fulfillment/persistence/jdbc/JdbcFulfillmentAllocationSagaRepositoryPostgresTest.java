@@ -57,7 +57,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
     void persistsWorkflowInputsAndReservationsAcrossRepositoryInstances() {
         Instant expires = Instant.now().plusSeconds(3600);
         FulfillmentAllocationSaga started = repository.beginOrLoad(
-                "tenant-a", "workflow-a", "order-a", "warehouse-a", expires);
+                "tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires);
         FulfillmentAllocationSaga withReservation = started.withReservation("line-a", "reservation-a");
         repository.save(withReservation, started.version());
 
@@ -74,12 +74,12 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
     @Test
     void workflowKeyCannotBeReusedWithDifferentImmutableInputs() {
         Instant expires = Instant.now().plusSeconds(3600);
-        repository.beginOrLoad("tenant-a", "workflow-a", "order-a", "warehouse-a", expires);
+        repository.beginOrLoad("tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires);
 
         assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
-                "tenant-a", "workflow-a", "order-a", "warehouse-b", expires));
+                "tenant-a", "workflow-a", "order-a", "warehouse-b", "a".repeat(64), expires));
         assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
-                "tenant-a", "workflow-a", "order-a", "warehouse-a", expires.plusSeconds(1)));
+                "tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires.plusSeconds(1)));
     }
 
     @Test
