@@ -23,7 +23,8 @@
 ## M2 — Production reliability
 - [x] Add PostgreSQL JDBC module, tenant-scoped order table, command receipts and transactional outbox for base order repository.
 - [x] Add PostgreSQL handoff projection adapter and V2 schema for durable external-event inbox/cursors.
-- [ ] Implement atomic JDBC event repositories: projection + inbox + cursor + command receipt + outbox in one transaction.
+- [x] Implement atomic PostgreSQL Logistics event repository: handoff projection + inbox + cursor + receipt + outbox.
+- [ ] Implement atomic PostgreSQL Warehouse external-event repository.
 - [ ] Implement durable outbox dispatcher, retry policy, dead-letter handling and reconciliation.
 - [ ] Add PostgreSQL integration/concurrency/migration tests and tenant-isolation tests.
 - [ ] Add durable saga recovery and operational runbooks.
