@@ -13,17 +13,19 @@
 - [x] Add a versioned outbound Logistics handoff request event and atomic handoff/outbox persistence port.
 - [x] Add authenticated Logistics shipment event contracts and projection handler.
 - [ ] Migrate existing consumers from legacy `FulfillmentOrder.shipmentReference` and shipment lifecycle commands.
-- [ ] Define versioned inbound demand contracts.
 - [x] Define versioned Warehouse work and Logistics handoff request contracts.
 - [x] Define tenant-scoped external event envelope and deterministic duplicate/stale/gap/conflict sequencing policy.
 - [x] Implement authenticated Warehouse progress handler for picked, packed and staged events.
+- [ ] Define versioned inbound demand contracts.
 - [ ] Model partial allocation, split sourcing, backorders, substitutions and cancellation races explicitly.
 - [ ] Add production transport adapters and source-authentication integration; current authorizer is an SPI port.
 
 ## M2 — Production reliability
-- [ ] Implement production persistence and schema migrations for order, handoff, inbox/cursor, command receipts and outbox.
+- [x] Add PostgreSQL JDBC module, tenant-scoped order table, command receipts and transactional outbox for base order repository.
+- [x] Add PostgreSQL handoff projection adapter and V2 schema for durable external-event inbox/cursors.
+- [ ] Implement atomic JDBC event repositories: projection + inbox + cursor + command receipt + outbox in one transaction.
 - [ ] Implement durable outbox dispatcher, retry policy, dead-letter handling and reconciliation.
-- [ ] Add PostgreSQL concurrency and migration integration tests.
+- [ ] Add PostgreSQL integration/concurrency/migration tests and tenant-isolation tests.
 - [ ] Add durable saga recovery and operational runbooks.
 
 ## M3 — Capability integrations

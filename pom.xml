@@ -17,6 +17,7 @@
         <module>fulfillment-domain</module>
         <module>fulfillment-spi</module>
         <module>fulfillment-application</module>
+        <module>fulfillment-persistence-jdbc</module>
     </modules>
     <distributionManagement>
         <repository>
