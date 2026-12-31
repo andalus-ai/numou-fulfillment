@@ -14,7 +14,7 @@ The allocation coordinator is a durable, resumable workflow. Its PostgreSQL adap
 ## Persistence guarantees
 
 - Tenant/workflow is the saga identity; tenant/order has at most one non-terminal allocation saga.
-- The saga stores the warehouse reference and reservation expiry so a restarted worker cannot silently substitute new workflow inputs.
+- The saga stores the warehouse reference, reservation expiry and SHA-256 fingerprint of the sorted allocation line inputs (line ID, item reference, requested quantity and unit) so a restarted worker cannot silently substitute changed order inputs.
 - Reservation IDs are append-only per line and uniquely recorded per tenant.
 - Every state/step update uses an expected aggregate version and commits with its reservation rows in one PostgreSQL transaction.
 - A recovery scan is tenant-scoped, bounded (1–500), ordered by oldest update, and only returns non-terminal work.
