@@ -36,6 +36,6 @@ mvn -B verify
 
 ## Extraction status
 
-This repository is the standalone target for the existing implementation extracted from `numou-supply-chain/fulfillment`. The initial migration preserves the existing domain/application code and establishes the SPI boundary. PostgreSQL persistence adapters now cover orders, Logistics handoffs and authenticated Warehouse/Logistics event projections with transactional inbox/outbox commits. It is not yet a complete production runtime: broker-specific publisher adapters, runtime recovery-worker scheduling, transport authentication integration, deployment wiring, metrics/alerting and operational operations remain deployment follow-up work.
+This repository is the standalone target for the existing implementation extracted from `numou-supply-chain/fulfillment`. The initial migration preserves the existing domain/application code and establishes the SPI boundary. PostgreSQL persistence adapters now cover orders, Logistics handoffs and authenticated Warehouse/Logistics event projections with transactional inbox/outbox commits. It is not yet a complete production runtime: broker-specific publisher adapters, recovery-worker scheduling, transport authentication integration, deployment wiring, metrics/alerting and operational runbooks remain deployment follow-up work.
 
 The original Supply Chain copy must remain until this repository builds independently, consumers migrate to its published contracts/artifacts, and the source removal is reviewed separately.
