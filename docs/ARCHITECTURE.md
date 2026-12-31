@@ -20,7 +20,7 @@ The originating domain remains authoritative for the commercial or operational d
 - Commands use stable tenant-scoped idempotency keys and request fingerprints.
 - Aggregate writes use optimistic concurrency.
 - Aggregate state, command receipt and outbox events commit atomically in one local transaction.
-- Cross-context workflows use durable saga progress, idempotent operations, compensations and reconciliation; no distributed database transaction is assumed.
+- Cross-context workflows use durable saga progress, immutable workflow inputs, idempotent operations, compensations and bounded tenant-scoped recovery scans; no distributed database transaction is assumed.
 - Events are versioned, tenant-scoped and safe for at-least-once delivery.
 
 ## Lifecycle boundary warning
@@ -112,4 +112,30 @@ PostgreSQL Testcontainers tests cover handoff atomicity/rollback, command replay
 
 The application-level `FulfillmentOutboxDispatcher` publishes outside database transactions using stable event IDs for at-least-once delivery. `JdbcFulfillmentOutboxRepository` claims bounded batches with PostgreSQL `FOR UPDATE SKIP LOCKED`, increments delivery attempts, and assigns expiring worker leases. Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner. Retry eligibility is represented by `next_attempt_at`, separately from `claim_until`, and the dispatcher applies capped exponential backoff before moving exhausted events to a terminal dead-letter state. An interrupted publisher leaves the lease to expire and be reclaimed rather than incorrectly acknowledging an unknown outcome.
 
-Reconciliation of dead-letter events, operational metrics/alerts, a concrete broker publisher, transport authentication implementation and runtime/DataSource composition remain outstanding. This JDBC module must not be described as a complete production runtime.
+Audited dead-letter inspection/replay is implemented as a separate privileged workflow. Operational metrics/alerts, a concrete broker publisher, transport authentication implementation and runtime/DataSource composition remain outstanding. This JDBC module must not be described as a complete production runtime.
+
+
+## Outbox dead-letter reconciliation
+
+The dispatcher uses at-least-once delivery and moves exhausted events into a terminal dead-letter state. Dead-letter inspection and replay are separate privileged application use cases:
+
+- `FulfillmentOutboxReconciliationService` validates the tenant, event, operator identity and replay explanation, then delegates authorization to `FulfillmentOutboxReconciliationAuthorizer`.
+- The authorizer must validate the operator against trusted deployment identity and role context; a caller-supplied operator string is not proof of identity.
+- `JdbcFulfillmentOutboxReconciliationRepository` scopes every query and state transition by tenant and event ID.
+- Replay takes a transaction-scoped advisory lock, locks the dead-letter row, writes an immutable replay audit record, then clears dead-letter/lease state and makes the original event ID immediately dispatchable in the same transaction.
+- The audit preserves the previous dead-letter timestamp, reason and delivery-attempt count alongside operator, explanation and replay timestamp.
+- The original event ID and payload are retained so downstream idempotency remains effective. A fresh delivery-attempt budget is granted only after the replay audit is committed.
+- Already published events and events not currently dead-lettered cannot be replayed.
+
+This workflow does not silently rewrite event payloads or create a replacement event. Correcting a poison payload requires a separately reviewed compensating/domain event, not mutation of the immutable outbox record.
+
+
+## Allocation saga persistence and recovery
+
+`FulfillmentAllocationSaga` stores only Fulfillment's coordination progress: workflow identity, originating order, warehouse reference, reservation expiry, a SHA-256 fingerprint of the sorted requested line inputs, status/version and the Inventory reservation IDs observed for each order line. It does not own reservation status, stock balances or stock movements.
+
+`JdbcFulfillmentAllocationSagaRepository` persists the saga and append-only reservation references in PostgreSQL. Tenant/workflow is unique; a partial unique index prevents more than one non-terminal allocation saga for a tenant/order. State changes use optimistic versions and persist status plus newly observed reservation IDs atomically.
+
+Recovery workers use the tenant-scoped, bounded `findRecoverable` scan and call the allocation coordinator again with the persisted workflow inputs. Stable reserve/release/allocation command keys make retries safe only when the Inventory adapter enforces idempotency and supports lookup by command key. A crash after remote reservation but before recording its ID is an uncertain outcome to reconcile, not permission to create another reservation.
+
+This is at-least-once saga orchestration. Scheduling, trusted tenant context, monitoring and operational ownership belong to deployment composition.
