@@ -40,9 +40,10 @@ CREATE TABLE fulfillment_external_event_inbox (
     envelope_payload TEXT NOT NULL,
     disposition VARCHAR(32) NOT NULL CHECK (disposition IN ('APPLIED','DUPLICATE','STALE','GAP','CONFLICT')),
     received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (tenant_id, source, message_id),
-    UNIQUE (tenant_id, source, source_aggregate_id, source_stream_id, source_stream_sequence)
+    PRIMARY KEY (tenant_id, source, message_id)
 );
+-- Deliberately non-unique: conflicting messages claiming an already-used sequence must
+-- be retained as inbox evidence and classified as CONFLICT by the atomic event adapter.
 CREATE INDEX fulfillment_external_inbox_stream_idx
     ON fulfillment_external_event_inbox
        (tenant_id, source, source_aggregate_id, source_stream_id, source_stream_sequence);
