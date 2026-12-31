@@ -27,7 +27,8 @@
 - [x] Implement bounded at-least-once outbox dispatch with stable event IDs.
 - [x] Implement lease-based multi-worker claims, capped exponential retry scheduling and terminal dead-letter transitions.
 - [x] Implement tenant-scoped dead-letter inspection and operator-authorized, transactionally audited replay.
-- [ ] Add operational metrics, alerting, dashboards and runbooks.
+- [x] Add tenant-scoped outbox health snapshots (pending/ready/retry/lease/dead-letter counts and queue ages).
+- [ ] Add metrics exporter, dashboards, alert routing and deployment-specific runbooks.
 - [ ] Add durable saga recovery and operational runbooks.
 
 ## M3 — Capability integrations
