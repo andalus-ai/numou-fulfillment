@@ -1,46 +1,42 @@
 # Fulfillment PostgreSQL JDBC Persistence
 
-This module contains the PostgreSQL outbound adapters for Fulfillment order coordination and authenticated Warehouse/Logistics event projections.
+This module contains PostgreSQL outbound adapters for Fulfillment order coordination, inbound Warehouse/Logistics projections and outbox operations.
 
 ## Implemented adapters
 
 - `JdbcFulfillmentRepository`: tenant-scoped order snapshots, optimistic aggregate versions, command receipts and transactional outbox.
-- `JdbcFulfillmentLogisticsHandoffRepository`: separate handoff projection, stable command replay and atomic handoff/receipt/outbox creation.
-- `JdbcFulfillmentExternalEventRepository`: Warehouse progress inbox, message deduplication, contiguous stream cursor, order projection, command receipt and outbox in one transaction.
-- `JdbcFulfillmentLogisticsEventRepository`: Logistics shipment event inbox, message deduplication, contiguous stream cursor, handoff projection, command receipt and outbox in one transaction.
-- `JdbcFulfillmentEventStore`: shared stream-lock, inbox, cursor and outbox SQL primitives used by both inbound event adapters.
-- `JdbcFulfillmentOutboxRepository`: multi-worker PostgreSQL outbox claiming with `SKIP LOCKED`, lease ownership, retry scheduling and dead-letter transitions.
+- `JdbcFulfillmentLogisticsHandoffRepository`: separate handoff projection and atomic handoff/receipt/outbox creation.
+- `JdbcFulfillmentExternalEventRepository`: Warehouse progress inbox, deduplication, contiguous stream cursor, order projection, receipt and outbox in one transaction.
+- `JdbcFulfillmentLogisticsEventRepository`: Logistics event inbox, deduplication, contiguous stream cursor, handoff projection, receipt and outbox in one transaction.
+- `JdbcFulfillmentOutboxRepository`: multi-worker claims, expiring leases, retry scheduling and terminal dead-letter transitions.
+- `JdbcFulfillmentOutboxReconciliationRepository`: tenant-scoped dead-letter inspection and transactionally audited replay.
 
 ## Migrations
 
-Apply migrations in order using the deployment migration runner:
+Apply all migrations in version order using the deployment migration runner:
 
 1. `V1__fulfillment_order_transactional_persistence.sql`
 2. `V2__fulfillment_logistics_handoff_persistence.sql`
 3. `V3__fulfillment_external_event_inbox_and_cursors.sql`
 4. `V4__fulfillment_outbox_delivery_state.sql`
+5. `V5__fulfillment_outbox_reconciliation_audit.sql`
 
-The handoff row has a tenant-scoped foreign key to its originating Fulfillment order. Shipment identity is nullable until Logistics accepts the handoff and assigns it.
+## Transaction and delivery guarantees
 
-## Transaction guarantees
+- Tenant identity is part of aggregate, receipt, inbox and cursor keys.
+- Aggregate writes use optimistic version predicates.
+- Command and stream advisory transaction locks serialize concurrent first attempts and retries.
+- Inbound event processing commits projection, inbox, cursor, receipt and outbox together.
+- Exact message retries are idempotent; conflicting identity/fingerprint reuse is rejected.
+- Outbox workers claim bounded batches using `FOR UPDATE SKIP LOCKED`.
+- Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner.
+- Failed events use capped exponential backoff and eventually enter a terminal dead-letter state.
+- Manual replay requires application-layer authorization, a non-empty operator identity and an explanation.
+- Replay preserves the original event ID, resets delivery attempts for a fresh retry budget, and atomically records the prior dead-letter timestamp, reason and attempt count in `fulfillment_outbox_replay_audit`.
+- Replay is tenant-scoped and refuses events that are already published or are not currently dead-lettered.
 
-- Tenant identity is part of all aggregate, receipt, inbox and cursor keys.
-- Aggregate changes use optimistic version predicates.
-- Tenant-scoped command keys and stream-scoped PostgreSQL advisory transaction locks serialize concurrent first attempts and retries.
-- Handoff creation commits the handoff, command receipt and outbound request event together.
-- Inbound Warehouse/Logistics processing commits projection, inbox record, cursor advancement, receipt and outbox event together.
-- Exact message retries return the stored result; conflicting message/fingerprint reuse is rejected.
-- A gap or stale cursor is not silently skipped.
-- Outbox workers claim bounded batches using row locks with `SKIP LOCKED`; claims have expiring owner leases.
-- Publication acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner.
-- Retry eligibility is stored separately from lease expiry; failed events use capped exponential backoff and eventually move to a terminal dead-letter state.
+## Wiring and operational boundary
 
-## Wiring
+Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. The deployment owns credentials, connection pooling, migration execution, tenant identity resolution and runtime composition. The `FulfillmentOutboxReconciliationAuthorizer` must be wired to the deployment's trusted operator/role authorization system; an operator ID supplied by an untrusted request is not an authenticated principal.
 
-## Explicit limitations
-The Warehouse `FulfillmentExternalEventRepository` adapter remains pending. Durable outbox dispatch, retry/backoff, dead-letter/reconciliation, and PostgreSQL integration/concurrency/tenant-isolation tests remain pending. This increment is not a complete production persistence release.
-Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. This module does not own credentials, connection pooling, tenant identity resolution, migration execution, application startup or broker authentication.
-
-## Remaining production work
-
-The outbox dispatcher and bounded exponential retry/dead-letter transitions are implemented. Reconciliation workflow, operational metrics, publisher/broker adapters and deployment wiring remain separate milestones. PostgreSQL integration tests use Testcontainers and are skipped only when Docker is unavailable. The adapters are persistence implementations, not proof that transport authentication or production runtime composition is complete.
+The dispatcher and reconciliation ports do not implement a concrete broker publisher, transport authentication, metrics backend, alert routing or deployment runbooks. PostgreSQL Testcontainers tests are evidence only when the relevant CI workflow has completed successfully.
