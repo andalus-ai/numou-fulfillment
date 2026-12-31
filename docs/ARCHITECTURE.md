@@ -77,3 +77,12 @@ The handler resolves that work reference through `FulfillmentWarehouseWorkRefere
 The current implementation supplies application policy and SPI contracts, not a production authentication or persistence adapter. An adapter must derive `AuthenticatedFulfillmentProducer` from verified credentials, never directly deserialize it from an untrusted message body. The work-reference mapping must be created transactionally when the outbound Warehouse work request is accepted/issued.
 
 Logistics event handling is intentionally not included yet. The legacy aggregate uses a handoff reference as though it were a shipment reference, while Logistics is required to assign shipment identity. A separate external Logistics shipment reference/projection and migration must be designed before shipment/delivery events can safely update the aggregate.
+
+
+## Inventory reservation adapter
+
+The optional `fulfillment-integration-inventory` module implements the Fulfillment-owned `InventoryReservationGateway` port using Inventory's tenant-scoped application facade. Fulfillment does not calculate availability, inspect stock balances, or write inventory movements.
+
+The adapter translates opaque item, warehouse, and reservation references and delegates reservation creation, command recovery, and release to Inventory. Its reserve command uses the stable `fulfillment:reservation` scope. Inventory remains authoritative for stock availability, tenant enforcement, reservation state, and idempotent command receipts.
+
+Release is currently repeat-safe through Inventory's reservation state transition. The Inventory API does not yet persist the Fulfillment release key as a distinct command receipt; deployments requiring durable release-command replay evidence must add that contract before claiming full release-key idempotency.
