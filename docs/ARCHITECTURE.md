@@ -97,8 +97,19 @@ The original `FulfillmentOrder.shipmentReference`, `HANDOFF_REQUESTED`, `SHIPPED
 
 ## PostgreSQL persistence boundary
 
-The optional `fulfillment-persistence-jdbc` module is an outbound adapter. It depends on the application/SPI and domain modules; neither domain nor application depends on JDBC. Its first increment implements `FulfillmentRepository` using PostgreSQL and the Flyway-style migration under `src/main/resources/db/migration`.
+The optional `fulfillment-persistence-jdbc` module is an outbound adapter. It depends on application/SPI and domain contracts; domain and application remain persistence-neutral. PostgreSQL schema changes are versioned under `src/main/resources/db/migration`.
 
-The order snapshot, tenant-scoped command receipt and outbox append are committed in one JDBC transaction. Aggregate updates use a tenant + aggregate ID + expected-version predicate. Command keys are unique within a tenant; exact retries return the stored result snapshot, while a changed fingerprint is rejected. The adapter validates outbox tenant, aggregate identity and version before opening the transaction.
+Implemented adapters:
+- `JdbcFulfillmentRepository` atomically stores the order snapshot, tenant-scoped command receipt and outbox events.
+- `JdbcFulfillmentLogisticsHandoffRepository` atomically stores the Fulfillment-owned handoff projection, create receipt and Logistics handoff request outbox event. The database enforces tenant/order ownership and unique Logistics shipment identity per tenant.
+- `JdbcFulfillmentExternalEventRepository` atomically commits Warehouse-driven order projection, inbox message, source-stream cursor, command receipt and an internal state-change outbox event.
+- `JdbcFulfillmentLogisticsEventRepository` atomically commits Logistics-driven handoff projection, inbox message, source-stream cursor, command receipt and an internal state-change outbox event.
+- `JdbcFulfillmentEventStore` centralizes shared inbox/cursor/outbox SQL and stream-scoped advisory transaction locks.
 
-This increment does **not** yet implement `FulfillmentLogisticsHandoffRepository`, `FulfillmentExternalEventRepository` or `FulfillmentLogisticsEventRepository`. Those need their own schema and atomic commit operations before Logistics handoff/event processing can be called production-persistent. It also does not include an outbox publisher/dispatcher. Do not wire the adapter as a complete production persistence solution until those capabilities and PostgreSQL integration tests are delivered.
+The inbound event adapters lock the named stream, verify the observed cursor and contiguous next sequence, compare message fingerprints, use aggregate optimistic concurrency, and commit all projection/inbox/cursor/receipt/outbox records in one transaction. An exact retry returns the stored result. A conflicting reuse or stale expected cursor is rejected rather than advancing the cursor independently.
+
+PostgreSQL Testcontainers tests cover handoff atomicity/rollback, command replay, tenant isolation and Warehouse/Logistics projection commits. These tests still require successful CI execution before being treated as verified.
+
+The application-level `FulfillmentOutboxDispatcher` publishes outside database transactions using stable event IDs for at-least-once delivery. `JdbcFulfillmentOutboxRepository` claims bounded batches with PostgreSQL `FOR UPDATE SKIP LOCKED`, increments delivery attempts, and assigns expiring worker leases. Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner. Retry eligibility is represented by `next_attempt_at`, separately from `claim_until`, and the dispatcher applies capped exponential backoff before moving exhausted events to a terminal dead-letter state. An interrupted publisher leaves the lease to expire and be reclaimed rather than incorrectly acknowledging an unknown outcome.
+
+Reconciliation of dead-letter events, operational metrics/alerts, a concrete broker publisher, transport authentication implementation and runtime/DataSource composition remain outstanding. This JDBC module must not be described as a complete production runtime.

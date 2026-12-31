@@ -25,7 +25,20 @@ public final class JdbcFulfillmentLogisticsEventRepository implements Fulfillmen
 
     @Override
     public Optional<FulfillmentLogisticsHandoff> findHandoff(String tenantId, String handoffRequestId) {
-        return new JdbcFulfillmentLogisticsHandoffRepository(dataSource).find(tenantId, handoffRequestId);
+        String tenant = required(tenantId, "tenantId");
+        String id = required(handoffRequestId, "handoffRequestId");
+        try (Connection c = dataSource.getConnection();
+             PreparedStatement p = c.prepareStatement(
+                     "SELECT snapshot_payload FROM fulfillment_logistics_handoff WHERE tenant_id=? AND handoff_request_id=?")) {
+            p.setString(1, tenant);
+            p.setString(2, id);
+            try (ResultSet rs = p.executeQuery()) {
+                return rs.next() ? Optional.of(JdbcFulfillmentLogisticsHandoffRepository.decode(rs.getString(1)))
+                        : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw failure("find Logistics handoff", e);
+        }
     }
 
     @Override
@@ -48,66 +61,93 @@ public final class JdbcFulfillmentLogisticsEventRepository implements Fulfillmen
 
     @Override
     public FulfillmentLogisticsEventCommitResult commitLogisticsEvent(
-            String tenantId, FulfillmentLogisticsHandoff candidate, long expectedHandoffVersion,
-            FulfillmentCommandKey commandKey, String eventFingerprint,
-            FulfillmentIntegrationEnvelope envelope, long expectedSourceSequence) {
+            String tenantId,
+            FulfillmentLogisticsHandoff candidate,
+            long expectedHandoffVersion,
+            FulfillmentCommandKey commandKey,
+            String eventFingerprint,
+            FulfillmentIntegrationEnvelope envelope,
+            long expectedSourceSequence) {
         String tenant = required(tenantId, "tenantId");
         Objects.requireNonNull(candidate, "candidate is required");
         Objects.requireNonNull(commandKey, "commandKey is required");
-        String fingerprint = sha256(eventFingerprint);
         Objects.requireNonNull(envelope, "envelope is required");
-        validate(tenant, candidate, expectedHandoffVersion, commandKey, envelope, expectedSourceSequence);
+        String fingerprint = fingerprint(eventFingerprint);
+        JdbcFulfillmentEventStore.assertEnvelopeIdentity(envelope, FulfillmentEventSource.LOGISTICS);
+        if (!tenant.equals(envelope.tenantId()) || !tenant.equals(candidate.tenantId())
+                || !candidate.handoffRequestId().equals(envelope.sourceAggregateId()))
+            throw new IllegalArgumentException("Event, candidate and transaction tenant/handoff must match");
+        if (expectedHandoffVersion < 1 || candidate.version() != expectedHandoffVersion + 1)
+            throw new IllegalArgumentException("Candidate handoff version must equal expected version + 1");
+        if (expectedSourceSequence < 0 || envelope.sourceStreamSequence() != expectedSourceSequence + 1)
+            throw new IllegalArgumentException("Event stream sequence must immediately follow expected cursor");
 
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(false);
             try {
-                advisoryLock(c, "command:" + tenant + ":" + commandKey.value());
-                advisoryLock(c, streamLockKey(envelope));
-
-                FulfillmentLogisticsEventCommitResult replay = findReceipt(c, tenant, commandKey.value(), fingerprint);
-                if (replay != null) {
+                JdbcFulfillmentEventStore.lockStream(c, envelope);
+                Optional<String> priorMessage = JdbcFulfillmentEventStore.findMessageFingerprint(c, envelope);
+                if (priorMessage.isPresent()) {
+                    if (!priorMessage.get().equals(fingerprint))
+                        throw new FulfillmentIdempotencyConflictException("External message ID reused with different content");
+                    FulfillmentLogisticsHandoff replay = findReceipt(c, tenant, commandKey.value(), fingerprint);
                     c.rollback();
-                    return replay;
+                    return new FulfillmentLogisticsEventCommitResult(replay, true);
                 }
 
-                Optional<FulfillmentExternalEventCursor> cursor = cursor(c, envelope, true);
-                long actualSequence = cursor.map(FulfillmentExternalEventCursor::lastAppliedSequence).orElse(0L);
-                if (actualSequence != expectedSourceSequence) {
-                    throw new FulfillmentConcurrencyException("Logistics source stream cursor changed; retry event evaluation");
-                }
-
-                String priorFingerprint = inboxFingerprint(c, envelope);
-                if (priorFingerprint != null) {
-                    if (!priorFingerprint.equals(fingerprint))
-                        throw new FulfillmentIdempotencyConflictException("Logistics message ID was reused with different content");
-                    FulfillmentLogisticsHandoff current = handoff(c, tenant, candidate.handoffRequestId());
-                    c.rollback();
-                    return new FulfillmentLogisticsEventCommitResult(current, true);
-                }
-
-                if (envelope.sourceStreamSequence() != expectedSourceSequence + 1)
-                    throw new FulfillmentConcurrencyException("Logistics event is not the next contiguous stream sequence");
-                if (candidate.version() != expectedHandoffVersion + 1)
-                    throw new IllegalArgumentException("Candidate handoff version must equal expected version + 1");
-
-                String snapshot = JdbcFulfillmentLogisticsHandoffRepository.encode(candidate);
+                JdbcFulfillmentEventStore.assertExpectedSequence(c, envelope, expectedSourceSequence);
+                String currentPayload;
                 try (PreparedStatement p = c.prepareStatement(
-                        "UPDATE fulfillment_logistics_handoff SET aggregate_version=?,snapshot_payload=?,updated_at=? "
-                                + "WHERE tenant_id=? AND handoff_request_id=? AND aggregate_version=?")) {
+                        "SELECT snapshot_payload FROM fulfillment_logistics_handoff "
+                                + "WHERE tenant_id=? AND handoff_request_id=? FOR UPDATE")) {
+                    p.setString(1, tenant);
+                    p.setString(2, candidate.handoffRequestId());
+                    try (ResultSet rs = p.executeQuery()) {
+                        if (!rs.next()) throw new IllegalArgumentException("Unknown Logistics handoff for tenant");
+                        currentPayload = rs.getString(1);
+                    }
+                }
+                FulfillmentLogisticsHandoff current = JdbcFulfillmentLogisticsHandoffRepository.decode(currentPayload);
+                if (current.version() != expectedHandoffVersion)
+                    throw new FulfillmentConcurrencyException("Logistics handoff version changed while applying event");
+                if (!current.fulfillmentOrderId().equals(candidate.fulfillmentOrderId())
+                        || !current.warehouseWorkReference().equals(candidate.warehouseWorkReference()))
+                    throw new IllegalArgumentException("Candidate cannot change handoff ownership references");
+
+                String candidatePayload = JdbcFulfillmentLogisticsHandoffRepository.encode(candidate);
+                try (PreparedStatement p = c.prepareStatement(
+                        "UPDATE fulfillment_logistics_handoff SET aggregate_version=?,status=?,logistics_shipment_id=?,"
+                                + "snapshot_payload=?,updated_at=? WHERE tenant_id=? AND handoff_request_id=? AND aggregate_version=?")) {
                     p.setLong(1, candidate.version());
-                    p.setString(2, snapshot);
-                    p.setTimestamp(3, Timestamp.from(candidate.updatedAt()));
-                    p.setString(4, tenant);
-                    p.setString(5, candidate.handoffRequestId());
-                    p.setLong(6, expectedHandoffVersion);
+                    p.setString(2, candidate.status().name());
+                    p.setString(3, candidate.logisticsShipmentId());
+                    p.setString(4, candidatePayload);
+                    p.setTimestamp(5, Timestamp.from(candidate.updatedAt()));
+                    p.setString(6, tenant);
+                    p.setString(7, candidate.handoffRequestId());
+                    p.setLong(8, expectedHandoffVersion);
                     if (p.executeUpdate() != 1)
                         throw new FulfillmentConcurrencyException("Logistics handoff version changed");
                 }
 
-                insertInbox(c, envelope, fingerprint);
-                upsertCursor(c, envelope, fingerprint);
-                insertReceipt(c, tenant, commandKey.value(), fingerprint, candidate);
-                insertOutbox(c, candidate);
+                Instant now = Instant.now();
+                try (PreparedStatement p = c.prepareStatement(
+                        "INSERT INTO fulfillment_logistics_event_receipt(tenant_id,command_key,request_fingerprint,"
+                                + "handoff_request_id,result_version,result_payload,recorded_at) VALUES(?,?,?,?,?,?,?)")) {
+                    p.setString(1, tenant);
+                    p.setString(2, commandKey.value());
+                    p.setString(3, fingerprint);
+                    p.setString(4, candidate.handoffRequestId());
+                    p.setLong(5, candidate.version());
+                    p.setString(6, candidatePayload);
+                    p.setTimestamp(7, Timestamp.from(now));
+                    p.executeUpdate();
+                }
+
+                JdbcFulfillmentEventStore.insertInboxAndAdvanceCursor(c, envelope, fingerprint);
+                JdbcFulfillmentEventStore.insertOutbox(c, FulfillmentOutboxEvent.stateChanged(
+                        tenant, candidate.handoffRequestId(), candidate.version(),
+                        current.status().name(), candidate.status().name()));
                 c.commit();
                 return new FulfillmentLogisticsEventCommitResult(candidate, false);
             } catch (RuntimeException | SQLException e) {
@@ -115,8 +155,8 @@ public final class JdbcFulfillmentLogisticsEventRepository implements Fulfillmen
                 if (e instanceof RuntimeException runtime) throw runtime;
                 SQLException sql = (SQLException) e;
                 if ("23505".equals(sql.getSQLState()))
-                    throw new FulfillmentConcurrencyException("Concurrent Logistics event committed first");
-                throw failure("commit Logistics event", sql);
+                    throw new FulfillmentConcurrencyException("Concurrent Logistics event or command committed first");
+                throw failure("commit Logistics external event", sql);
             } finally {
                 try { c.setAutoCommit(true); } catch (SQLException ignored) { }
             }
