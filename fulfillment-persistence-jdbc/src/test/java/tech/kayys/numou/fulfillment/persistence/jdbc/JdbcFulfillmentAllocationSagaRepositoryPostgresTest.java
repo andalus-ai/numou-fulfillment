@@ -98,7 +98,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
     void optimisticVersionAndTerminalRecoveryFilteringAreEnforced() {
         Instant expires = Instant.now().plusSeconds(3600);
         FulfillmentAllocationSaga saga = repository.beginOrLoad(
-                "tenant-a", "workflow-a", "order-a", "warehouse-a", expires);
+                "tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires);
         FulfillmentAllocationSaga ready = saga.transition(AllocationSagaStatus.RESERVATIONS_READY);
         repository.save(ready, saga.version());
 
