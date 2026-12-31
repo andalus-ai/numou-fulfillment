@@ -14,7 +14,10 @@ import java.sql.*;
 import java.time.Instant;
 import java.util.*;
 
-/** PostgreSQL adapter for Fulfillment-owned Logistics handoff coordination records. */
+/**
+ * PostgreSQL adapter for Fulfillment-owned Logistics handoff coordination.
+ * Handoff creation, its idempotency receipt and its outbound outbox event share one transaction.
+ */
 public final class JdbcFulfillmentLogisticsHandoffRepository implements FulfillmentLogisticsHandoffRepository {
     private final DataSource dataSource;
 

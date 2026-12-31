@@ -13,10 +13,10 @@
 - [x] Add a versioned outbound Logistics handoff request event and atomic handoff/outbox persistence port.
 - [x] Add authenticated Logistics shipment event contracts and projection handler.
 - [ ] Migrate existing consumers from legacy `FulfillmentOrder.shipmentReference` and shipment lifecycle commands.
-- [ ] Define versioned inbound demand contracts.
 - [x] Define versioned Warehouse work and Logistics handoff request contracts.
 - [x] Define tenant-scoped external event envelope and deterministic duplicate/stale/gap/conflict sequencing policy.
 - [x] Implement authenticated Warehouse progress handler for picked, packed and staged events.
+- [ ] Define versioned inbound demand contracts.
 - [ ] Model partial allocation, split sourcing, backorders, substitutions and cancellation races explicitly.
 - [ ] Add production transport adapters and source-authentication integration; current authorizer is an SPI port.
 
