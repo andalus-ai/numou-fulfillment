@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: andalus-ai/numou-inventory
-          ref: main
+          ref: feat/idempotent-reservation-release
           path: numou-inventory
 
       - name: Set up JDK 21
