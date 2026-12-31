@@ -85,7 +85,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
     @Test
     void tenantScopeAndActiveOrderUniquenessAreEnforced() {
         Instant expires = Instant.now().plusSeconds(3600);
-        repository.beginOrLoad("tenant-a", "workflow-a", "order-a", "warehouse-a", expires);
+        repository.beginOrLoad("tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires);
 
         assertTrue(repository.find("tenant-b", "workflow-a").isEmpty());
         assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
