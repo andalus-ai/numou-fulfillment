@@ -80,6 +80,8 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
                 "tenant-a", "workflow-a", "order-a", "warehouse-b", "a".repeat(64), expires));
         assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
                 "tenant-a", "workflow-a", "order-a", "warehouse-a", "a".repeat(64), expires.plusSeconds(1)));
+        assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
+                "tenant-a", "workflow-a", "order-a", "warehouse-a", "b".repeat(64), expires));
     }
 
     @Test
@@ -89,7 +91,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
 
         assertTrue(repository.find("tenant-b", "workflow-a").isEmpty());
         assertThrows(IllegalStateException.class, () -> repository.beginOrLoad(
-                "tenant-a", "workflow-b", "order-a", "warehouse-a", expires));
+                "tenant-a", "workflow-b", "order-a", "warehouse-a", "a".repeat(64), expires));
     }
 
     @Test
