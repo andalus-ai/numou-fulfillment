@@ -37,6 +37,8 @@ The handoff row has a tenant-scoped foreign key to its originating Fulfillment o
 
 ## Wiring
 
+## Explicit limitations
+The Warehouse `FulfillmentExternalEventRepository` adapter remains pending. Durable outbox dispatch, retry/backoff, dead-letter/reconciliation, and PostgreSQL integration/concurrency/tenant-isolation tests remain pending. This increment is not a complete production persistence release.
 Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. This module does not own credentials, connection pooling, tenant identity resolution, migration execution, application startup or broker authentication.
 
 ## Remaining production work
