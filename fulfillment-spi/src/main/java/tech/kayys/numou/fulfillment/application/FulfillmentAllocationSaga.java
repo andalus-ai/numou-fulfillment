@@ -21,9 +21,13 @@ public record FulfillmentAllocationSaga(
         Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
         Objects.requireNonNull(status, "status is required");
         Objects.requireNonNull(reservationIdsByLine, "reservationIdsByLine is required");
-        reservationIdsByLine = Map.copyOf(reservationIdsByLine);
+        Map<String, String> normalizedReservations = new LinkedHashMap<>();
+        reservationIdsByLine.forEach((lineId, reservationId) ->
+                normalizedReservations.put(requireText(lineId, "lineId"), requireText(reservationId, "reservationId")));
+        reservationIdsByLine = Map.copyOf(normalizedReservations);
         Objects.requireNonNull(createdAt, "createdAt is required");
         Objects.requireNonNull(updatedAt, "updatedAt is required");
+        if (updatedAt.isBefore(createdAt)) throw new IllegalArgumentException("updatedAt must not precede createdAt");
         if (version < 1) throw new IllegalArgumentException("version must be positive");
     }
 
