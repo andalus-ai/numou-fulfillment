@@ -20,7 +20,7 @@ The originating domain remains authoritative for the commercial or operational d
 - Commands use stable tenant-scoped idempotency keys and request fingerprints.
 - Aggregate writes use optimistic concurrency.
 - Aggregate state, command receipt and outbox events commit atomically in one local transaction.
-- Cross-context workflows use durable saga progress, idempotent operations, compensations and reconciliation; no distributed database transaction is assumed.
+- Cross-context workflows use durable saga progress, immutable workflow inputs, idempotent operations, compensations and bounded tenant-scoped recovery scans; no distributed database transaction is assumed.
 - Events are versioned, tenant-scoped and safe for at-least-once delivery.
 
 ## Lifecycle boundary warning
@@ -128,3 +128,14 @@ The dispatcher uses at-least-once delivery and moves exhausted events into a ter
 - Already published events and events not currently dead-lettered cannot be replayed.
 
 This workflow does not silently rewrite event payloads or create a replacement event. Correcting a poison payload requires a separately reviewed compensating/domain event, not mutation of the immutable outbox record.
+
+
+## Allocation saga persistence and recovery
+
+`FulfillmentAllocationSaga` stores only Fulfillment's coordination progress: workflow identity, originating order, warehouse reference, reservation expiry, status/version and the Inventory reservation IDs observed for each order line. It does not own reservation status, stock balances or stock movements.
+
+`JdbcFulfillmentAllocationSagaRepository` persists the saga and append-only reservation references in PostgreSQL. Tenant/workflow is unique; a partial unique index prevents more than one non-terminal allocation saga for a tenant/order. State changes use optimistic versions and persist status plus newly observed reservation IDs atomically.
+
+Recovery workers use the tenant-scoped, bounded `findRecoverable` scan and call the allocation coordinator again with the persisted workflow inputs. Stable reserve/release/allocation command keys make retries safe only when the Inventory adapter enforces idempotency and supports lookup by command key. A crash after remote reservation but before recording its ID is an uncertain outcome to reconcile, not permission to create another reservation.
+
+This is at-least-once saga orchestration. Scheduling, trusted tenant context, monitoring and operational ownership belong to deployment composition.
