@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -42,6 +43,7 @@ public final class FulfillmentAllocationCoordinator {
         String warehouse = requireText(warehouseReference, "warehouseReference");
         Objects.requireNonNull(orderId, "orderId is required");
         Objects.requireNonNull(expiresAt, "expiresAt is required");
+        expiresAt = expiresAt.truncatedTo(ChronoUnit.MICROS);
         Objects.requireNonNull(workflowKey, "workflowKey is required");
 
         FulfillmentOrder order = orders.find(tenant, orderId)
