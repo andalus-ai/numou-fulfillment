@@ -28,7 +28,9 @@
 - [x] Implement atomic Logistics handoff projection + inbox + cursor + receipt + outbox commits.
 - [x] Add PostgreSQL Testcontainers coverage for handoff replay, tenant isolation, rollback and Warehouse/Logistics event persistence (CI verification pending).
 - [ ] Expand concurrency/race, migration-upgrade and failure-injection coverage.
-- [ ] Implement durable outbox dispatcher, retry policy, dead-letter handling and reconciliation.
+- [x] Implement bounded outbox dispatcher with stable event IDs and at-least-once publication semantics.
+- [x] Implement lease-based multi-worker claims, capped exponential retry scheduling and terminal dead-letter transitions.
+- [ ] Implement dead-letter reconciliation/replay workflow, metrics, alerting and operational runbooks.
 - [ ] Add durable saga recovery and operational runbooks.
 
 ## M3 — Capability integrations
