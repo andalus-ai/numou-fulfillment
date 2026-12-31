@@ -100,8 +100,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
         FulfillmentAllocationSaga ready = saga.transition(AllocationSagaStatus.RESERVATIONS_READY);
         repository.save(ready, saga.version());
 
-        assertThrows(FulfillmentConcurrencyException.class, () -> repository.save(
-                ready.transition(AllocationSagaStatus.CONFIRMING), saga.version()));
+        assertThrows(FulfillmentConcurrencyException.class, () -> repository.save(ready, saga.version()));
 
         FulfillmentAllocationSaga confirming = ready.transition(AllocationSagaStatus.CONFIRMING);
         repository.save(confirming, ready.version());
