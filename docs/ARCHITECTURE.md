@@ -113,3 +113,18 @@ PostgreSQL Testcontainers tests cover handoff atomicity/rollback, command replay
 The application-level `FulfillmentOutboxDispatcher` publishes outside database transactions using stable event IDs for at-least-once delivery. `JdbcFulfillmentOutboxRepository` claims bounded batches with PostgreSQL `FOR UPDATE SKIP LOCKED`, increments delivery attempts, and assigns expiring worker leases. Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner. Retry eligibility is represented by `next_attempt_at`, separately from `claim_until`, and the dispatcher applies capped exponential backoff before moving exhausted events to a terminal dead-letter state. An interrupted publisher leaves the lease to expire and be reclaimed rather than incorrectly acknowledging an unknown outcome.
 
 Reconciliation of dead-letter events, operational metrics/alerts, a concrete broker publisher, transport authentication implementation and runtime/DataSource composition remain outstanding. This JDBC module must not be described as a complete production runtime.
+
+
+## Outbox dead-letter reconciliation
+
+The dispatcher uses at-least-once delivery and moves exhausted events into a terminal dead-letter state. Dead-letter inspection and replay are separate privileged application use cases:
+
+- `FulfillmentOutboxReconciliationService` validates the tenant, event, operator identity and replay explanation, then delegates authorization to `FulfillmentOutboxReconciliationAuthorizer`.
+- The authorizer must validate the operator against trusted deployment identity and role context; a caller-supplied operator string is not proof of identity.
+- `JdbcFulfillmentOutboxReconciliationRepository` scopes every query and state transition by tenant and event ID.
+- Replay takes a transaction-scoped advisory lock, locks the dead-letter row, writes an immutable replay audit record, then clears dead-letter/lease state and makes the original event ID immediately dispatchable in the same transaction.
+- The audit preserves the previous dead-letter timestamp, reason and delivery-attempt count alongside operator, explanation and replay timestamp.
+- The original event ID and payload are retained so downstream idempotency remains effective. A fresh delivery-attempt budget is granted only after the replay audit is committed.
+- Already published events and events not currently dead-lettered cannot be replayed.
+
+This workflow does not silently rewrite event payloads or create a replacement event. Correcting a poison payload requires a separately reviewed compensating/domain event, not mutation of the immutable outbox record.
