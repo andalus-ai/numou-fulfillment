@@ -21,16 +21,13 @@
 - [ ] Add production transport adapters and source-authentication integration; current authorizer is an SPI port.
 
 ## M2 — Production reliability
-- [x] Add the PostgreSQL JDBC module, tenant-scoped Fulfillment order table, command receipts and transactional outbox for the base order repository.
-- [x] Add PostgreSQL persistence for the separate Logistics handoff aggregate and atomic handoff/outbox creation.
-- [x] Add PostgreSQL external-event inbox, message deduplication and contiguous source-stream cursors.
-- [x] Implement atomic Warehouse projection + inbox + cursor + receipt + outbox commits.
-- [x] Implement atomic Logistics handoff projection + inbox + cursor + receipt + outbox commits.
+- [x] Add PostgreSQL order, handoff and inbound event persistence with atomic receipts, inbox/cursors and outbox commits.
 - [x] Add PostgreSQL Testcontainers coverage for handoff replay, tenant isolation, rollback and Warehouse/Logistics event persistence (CI verification pending).
 - [ ] Expand concurrency/race, migration-upgrade and failure-injection coverage.
-- [x] Implement bounded outbox dispatcher with stable event IDs and at-least-once publication semantics.
+- [x] Implement bounded at-least-once outbox dispatch with stable event IDs.
 - [x] Implement lease-based multi-worker claims, capped exponential retry scheduling and terminal dead-letter transitions.
-- [ ] Implement dead-letter reconciliation/replay workflow, metrics, alerting and operational runbooks.
+- [x] Implement tenant-scoped dead-letter inspection and operator-authorized, transactionally audited replay.
+- [ ] Add operational metrics, alerting, dashboards and runbooks.
 - [ ] Add durable saga recovery and operational runbooks.
 
 ## M3 — Capability integrations
