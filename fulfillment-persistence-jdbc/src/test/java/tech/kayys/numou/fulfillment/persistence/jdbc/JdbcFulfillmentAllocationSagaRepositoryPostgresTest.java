@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,7 +65,7 @@ class JdbcFulfillmentAllocationSagaRepositoryPostgresTest {
         FulfillmentAllocationSaga recovered = restarted.find("tenant-a", "workflow-a").orElseThrow();
 
         assertEquals("warehouse-a", recovered.warehouseReference());
-        assertEquals(expires, recovered.reservationExpiresAt());
+        assertEquals(expires.truncatedTo(ChronoUnit.MICROS), recovered.reservationExpiresAt());
         assertEquals(2, recovered.version());
         assertEquals(Map.of("line-a", "reservation-a"), recovered.reservationIdsByLine());
         assertEquals(1, restarted.findRecoverable("tenant-a", Instant.now().plusSeconds(1), 20).size());
