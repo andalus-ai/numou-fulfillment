@@ -29,7 +29,9 @@
 - [x] Implement tenant-scoped dead-letter inspection and operator-authorized, transactionally audited replay.
 - [x] Add tenant-scoped outbox health snapshots (pending/ready/retry/lease/dead-letter counts and queue ages).
 - [ ] Add metrics exporter, dashboards, alert routing and deployment-specific runbooks.
-- [ ] Add durable saga recovery and operational runbooks.
+- [x] Persist allocation saga workflow inputs and per-line reservation progress in PostgreSQL with optimistic concurrency.
+- [x] Add tenant-scoped bounded recovery scans and an allocation saga recovery runbook.
+- [ ] Add deployment recovery-worker scheduling, failure-injection/concurrency coverage and operational alerting.
 
 ## M3 — Capability integrations
 - [ ] Inventory reservation adapter and contract tests.
