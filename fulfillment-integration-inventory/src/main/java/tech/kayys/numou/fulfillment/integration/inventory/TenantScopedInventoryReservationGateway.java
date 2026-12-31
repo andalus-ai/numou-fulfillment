@@ -21,6 +21,7 @@ import java.util.Optional;
  */
 public final class TenantScopedInventoryReservationGateway implements InventoryReservationGateway {
     private static final String RESERVATION_SCOPE = "fulfillment:reservation";
+    private static final String RELEASE_SCOPE = "fulfillment:reservation-release";
 
     private final TenantScopedInventoryService inventory;
 
@@ -55,18 +56,19 @@ public final class TenantScopedInventoryReservationGateway implements InventoryR
 
     @Override
     public void release(String tenantId, String reservationId, String idempotencyKey) {
-        // The Inventory state transition is itself idempotent: repeated release
-        // requests return the already released/expired reservation unchanged.
-        // The gateway key remains part of the caller contract for correlation.
-        required(idempotencyKey, "idempotencyKey");
         inventory.releaseReservationIfActive(
                 required(tenantId, "tenantId"),
+                commandKey(RELEASE_SCOPE, idempotencyKey),
                 ReservationId.of(required(reservationId, "reservationId"))
         );
     }
 
     private static InventoryCommandKey commandKey(String idempotencyKey) {
-        return new InventoryCommandKey(RESERVATION_SCOPE, required(idempotencyKey, "idempotencyKey"));
+        return commandKey(RESERVATION_SCOPE, idempotencyKey);
+    }
+
+    private static InventoryCommandKey commandKey(String scope, String idempotencyKey) {
+        return new InventoryCommandKey(scope, required(idempotencyKey, "idempotencyKey"));
     }
 
     private static String required(String value, String name) {
