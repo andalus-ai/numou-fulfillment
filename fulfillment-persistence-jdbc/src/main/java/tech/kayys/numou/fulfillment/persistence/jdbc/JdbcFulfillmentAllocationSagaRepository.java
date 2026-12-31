@@ -21,11 +21,13 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
 
     @Override
     public FulfillmentAllocationSaga beginOrLoad(String tenantId, String workflowKey, String orderId,
-                                                 String warehouseReference, Instant reservationExpiresAt) {
+                                                 String warehouseReference, String requestFingerprint, Instant reservationExpiresAt) {
         String tenant = required(tenantId, "tenantId", 160);
         String workflow = required(workflowKey, "workflowKey", 200);
         String order = required(orderId, "orderId", 160);
         String warehouse = required(warehouseReference, "warehouseReference", 200);
+        String fingerprint = required(requestFingerprint, "requestFingerprint", 64);
+        if (!fingerprint.matches("[0-9a-fA-F]{64}")) throw new IllegalArgumentException("requestFingerprint must be a SHA-256 hex digest");
         Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
         reservationExpiresAt = reservationExpiresAt.truncatedTo(ChronoUnit.MICROS);
         try (Connection c = dataSource.getConnection()) {
@@ -35,7 +37,7 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
                 advisoryLock(c, tenant + ":allocation-order:" + order);
                 FulfillmentAllocationSaga existing = readOne(c, tenant, workflow);
                 if (existing != null) {
-                    assertSameInputs(existing, order, warehouse, reservationExpiresAt);
+                    assertSameInputs(existing, order, warehouse, fingerprint, reservationExpiresAt);
                     c.commit();
                     return existing;
                 }
@@ -52,12 +54,12 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
                     }
                 }
                 FulfillmentAllocationSaga created = FulfillmentAllocationSaga.start(
-                        tenant, workflow, order, warehouse, reservationExpiresAt);
+                        tenant, workflow, order, warehouse, fingerprint, reservationExpiresAt);
                 try (PreparedStatement p = c.prepareStatement("""
                         INSERT INTO fulfillment_allocation_saga
-                            (tenant_id,workflow_key,order_id,warehouse_reference,reservation_expires_at,
+                            (tenant_id,workflow_key,order_id,warehouse_reference,request_fingerprint,reservation_expires_at,
                              status,aggregate_version,created_at,updated_at)
-                        VALUES (?,?,?,?,?,?,?,?,?)
+                        VALUES (?,?,?,?,?,?,?,?,?,?)
                         """)) {
                     bindSaga(p, created);
                     p.executeUpdate();
@@ -202,13 +204,14 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
     private static FulfillmentAllocationSaga readOne(Connection c, String tenant, String workflow) throws SQLException {
         String order;
         String warehouse;
+        String fingerprint;
         Instant expires;
         AllocationSagaStatus status;
         Instant created;
         Instant updated;
         long version;
         try (PreparedStatement p = c.prepareStatement("""
-                SELECT order_id,warehouse_reference,reservation_expires_at,status,
+                SELECT order_id,warehouse_reference,request_fingerprint,reservation_expires_at,status,
                        created_at,updated_at,aggregate_version
                   FROM fulfillment_allocation_saga
                  WHERE tenant_id=? AND workflow_key=?
@@ -219,11 +222,12 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
                 if (!rs.next()) return null;
                 order = rs.getString(1);
                 warehouse = rs.getString(2);
-                expires = rs.getTimestamp(3).toInstant();
-                status = AllocationSagaStatus.valueOf(rs.getString(4));
-                created = rs.getTimestamp(5).toInstant();
-                updated = rs.getTimestamp(6).toInstant();
-                version = rs.getLong(7);
+                fingerprint = rs.getString(3);
+                expires = rs.getTimestamp(4).toInstant();
+                status = AllocationSagaStatus.valueOf(rs.getString(5));
+                created = rs.getTimestamp(6).toInstant();
+                updated = rs.getTimestamp(7).toInstant();
+                version = rs.getLong(8);
             }
         }
         Map<String, String> reservations = new LinkedHashMap<>();
@@ -237,13 +241,14 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
                 while (rs.next()) reservations.put(rs.getString(1), rs.getString(2));
             }
         }
-        return new FulfillmentAllocationSaga(tenant, workflow, order, warehouse, expires,
+        return new FulfillmentAllocationSaga(tenant, workflow, order, warehouse, fingerprint, expires,
                 status, reservations, created, updated, version);
     }
 
     private static void validateRevision(FulfillmentAllocationSaga current, FulfillmentAllocationSaga candidate) {
         if (!current.orderId().equals(candidate.orderId())
                 || !current.warehouseReference().equals(candidate.warehouseReference())
+                || !current.requestFingerprint().equals(candidate.requestFingerprint())
                 || !current.reservationExpiresAt().equals(candidate.reservationExpiresAt())
                 || !current.createdAt().equals(candidate.createdAt())
                 || candidate.updatedAt().isBefore(current.updatedAt())) {
@@ -268,8 +273,9 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
     }
 
     private static void assertSameInputs(FulfillmentAllocationSaga existing, String order,
-                                         String warehouse, Instant expires) {
+                                         String warehouse, String fingerprint, Instant expires) {
         if (!existing.orderId().equals(order) || !existing.warehouseReference().equals(warehouse)
+                || !existing.requestFingerprint().equals(fingerprint)
                 || !existing.reservationExpiresAt().equals(expires)) {
             throw new IllegalStateException("workflow key reused with different allocation inputs");
         }
@@ -280,11 +286,12 @@ public final class JdbcFulfillmentAllocationSagaRepository implements Fulfillmen
         p.setString(2, saga.workflowKey());
         p.setString(3, saga.orderId());
         p.setString(4, saga.warehouseReference());
-        p.setTimestamp(5, Timestamp.from(saga.reservationExpiresAt()));
-        p.setString(6, saga.status().name());
-        p.setLong(7, saga.version());
-        p.setTimestamp(8, Timestamp.from(saga.createdAt()));
-        p.setTimestamp(9, Timestamp.from(saga.updatedAt()));
+        p.setString(5, saga.requestFingerprint());
+        p.setTimestamp(6, Timestamp.from(saga.reservationExpiresAt()));
+        p.setString(7, saga.status().name());
+        p.setLong(8, saga.version());
+        p.setTimestamp(9, Timestamp.from(saga.createdAt()));
+        p.setTimestamp(10, Timestamp.from(saga.updatedAt()));
     }
 
     private static void advisoryLock(Connection c, String key) throws SQLException {
