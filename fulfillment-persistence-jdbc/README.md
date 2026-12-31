@@ -37,7 +37,11 @@ The allocation saga has a tenant/order foreign key and a partial unique index al
 - Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner.
 - Dead-letter replay requires application-layer authorization and atomically records an audit while preserving the original event ID and payload.
 - Allocation saga updates use expected versions and atomically persist status plus newly recorded reservation IDs.
-- Recovery scans are tenant-scoped, bounded and exclude terminal workflows. The stored warehouse reference and reservation expiry are immutable across retries.
+- Recovery scans are tenant-scoped, bounded and exclude terminal workflows. The stored warehouse reference, reservation expiry and allocation request fingerprint are immutable across retries.
+
+## Migration baseline caveat
+
+The existing migration directory contains two different files both numbered V2 (`V2__fulfillment_handoff_and_external_event_inbox.sql` and `V2__fulfillment_logistics_handoff_persistence.sql`), while V3 also defines the external inbox/cursor tables already present in the combined V2 script. This is a pre-existing migration-history conflict. Do not blindly apply the entire directory with a version-based runner until the legacy baseline is reconciled against deployed migration history. V6 is additive to the current V1 order schema and is covered independently by its Testcontainers test.
 
 ## Wiring and operational boundary
 
