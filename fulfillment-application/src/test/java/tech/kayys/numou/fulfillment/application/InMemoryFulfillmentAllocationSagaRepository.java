@@ -66,7 +66,10 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
         if (!current.orderId().equals(candidate.orderId())
                 || !current.warehouseReference().equals(candidate.warehouseReference())
                 || !current.requestFingerprint().equals(candidate.requestFingerprint())
+                || !current.requestFingerprint().equals(candidate.requestFingerprint())
                 || !current.reservationExpiresAt().equals(candidate.reservationExpiresAt())
+                || !current.createdAt().equals(candidate.createdAt())
+                || candidate.updatedAt().isBefore(current.updatedAt())
                 || !candidate.reservationIdsByLine().entrySet().containsAll(current.reservationIdsByLine().entrySet()))
             throw new IllegalArgumentException("Saga identity and recorded reservations are immutable");
         sagas.put(key, candidate);
