@@ -1,6 +1,7 @@
 package tech.kayys.numou.fulfillment.application;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -63,7 +64,7 @@ public record FulfillmentAllocationSaga(
 
     private FulfillmentAllocationSaga revise(AllocationSagaStatus nextStatus, Map<String, String> nextReservations) {
         return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, warehouseReference, reservationExpiresAt,
-                nextStatus, nextReservations, createdAt, Instant.now(), version + 1);
+                nextStatus, nextReservations, createdAt, Instant.now().truncatedTo(ChronoUnit.MICROS), version + 1);
     }
 
     private static String requireText(String value, String label) {
