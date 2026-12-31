@@ -50,8 +50,10 @@ public final class FulfillmentAllocationCoordinator {
         if (existingSaga.isEmpty() && order.lines().stream().anyMatch(line -> line.allocatedQuantity().signum() > 0)) {
             throw new IllegalStateException("A new allocation workflow cannot overwrite existing allocations");
         }
-        FulfillmentAllocationSaga saga = sagas.beginOrLoad(tenant, workflowKey.value(), orderId.value(), expiresAt);
+        FulfillmentAllocationSaga saga = sagas.beginOrLoad(tenant, workflowKey.value(), orderId.value(), warehouse, expiresAt);
         if (!saga.orderId().equals(orderId.value())) throw new IllegalStateException("Workflow key belongs to another order");
+        if (!saga.warehouseReference().equals(warehouse) || !saga.reservationExpiresAt().equals(expiresAt))
+            throw new IllegalStateException("Workflow key reused with different allocation inputs");
         if (saga.status() == AllocationSagaStatus.COMPLETED) return order;
         if (saga.status() == AllocationSagaStatus.COMPENSATED) {
             throw new IllegalStateException("This allocation attempt was compensated; start a new workflow with a new key");
