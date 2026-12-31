@@ -21,6 +21,7 @@
         <module>fulfillment-spi</module>
         <module>fulfillment-application</module>
         <module>fulfillment-integration-inventory</module>
+        <module>fulfillment-persistence-jdbc</module>
     </modules>
     <distributionManagement>
         <repository>

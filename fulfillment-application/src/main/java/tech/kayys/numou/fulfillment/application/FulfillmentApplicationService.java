@@ -65,7 +65,8 @@ public final class FulfillmentApplicationService {
         return mutate(tenantId, orderId, key, "stage", List.of(), FulfillmentOrder::stage);
     }
 
-    /** Requests handoff; the outbox event is committed atomically with HANDOFF_REQUESTED. */
+    /** Legacy compatibility command. Use FulfillmentLogisticsHandoffService for new integrations. */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder requestShipmentHandoff(String tenantId, FulfillmentOrderId orderId,
                                                    String shipmentReference, FulfillmentCommandKey key) {
         String shipment = requireText(shipmentReference, "shipmentReference");
@@ -73,7 +74,8 @@ public final class FulfillmentApplicationService {
                 order -> order.requestShipmentHandoff(shipment));
     }
 
-    /** Call only after the warehouse/carrier integration confirms physical handoff. */
+    /** Legacy compatibility command; Logistics shipment identity belongs to Logistics. */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder confirmShipped(String tenantId, FulfillmentOrderId orderId,
                                            String shipmentReference, FulfillmentCommandKey key) {
         String shipment = requireText(shipmentReference, "shipmentReference");
@@ -81,6 +83,8 @@ public final class FulfillmentApplicationService {
                 order -> order.ship(shipment));
     }
 
+    /** Legacy compatibility command; new delivery projections are applied to FulfillmentLogisticsHandoff. */
+    @Deprecated(since = "0.2", forRemoval = false)
     public FulfillmentOrder deliver(String tenantId, FulfillmentOrderId orderId, FulfillmentCommandKey key) {
         return mutate(tenantId, orderId, key, "deliver", List.of(), FulfillmentOrder::deliver);
     }

@@ -76,13 +76,40 @@ The handler resolves that work reference through `FulfillmentWarehouseWorkRefere
 
 The current implementation supplies application policy and SPI contracts, not a production authentication or persistence adapter. An adapter must derive `AuthenticatedFulfillmentProducer` from verified credentials, never directly deserialize it from an untrusted message body. The work-reference mapping must be created transactionally when the outbound Warehouse work request is accepted/issued.
 
-Logistics event handling is intentionally not included yet. The legacy aggregate uses a handoff reference as though it were a shipment reference, while Logistics is required to assign shipment identity. A separate external Logistics shipment reference/projection and migration must be designed before shipment/delivery events can safely update the aggregate.
+
+## Logistics handoff identity and shipment projection
+
+Fulfillment and Logistics use different identities and own different lifecycles:
+
+- `handoffRequestId` is generated and owned by Fulfillment. It identifies the coordination request and remains stable across retries through the command receipt.
+- `logisticsShipmentId` is assigned and owned by Logistics. Fulfillment must not generate it, infer it from the handoff ID, or accept a caller-supplied shipment identity when creating the request.
+- `FulfillmentLogisticsHandoff` is a separate coordination aggregate keyed by tenant and handoff request ID. It records the Warehouse work reference, Logistics-assigned shipment reference after acceptance, projected lifecycle and source version.
+- `FulfillmentLogisticsHandoffService` creates the handoff only after the order reaches the Warehouse-staged state and verifies that the Warehouse work reference maps to that same tenant/order.
+- `FulfillmentLogisticsHandoffRepository` must atomically persist the handoff record, command receipt and `fulfillment.logistics-handoff-requested.v1` outbox event.
+- Authenticated Logistics events are processed by `FulfillmentLogisticsShipmentEventHandler`. The handler authorizes the producer, validates event/schema identity, sequences the named source stream and commits the handoff projection with cursor, deduplication, receipt and outbox through `FulfillmentLogisticsEventRepository` atomically.
+
+The handoff projection is not a copy of the Logistics shipment aggregate. It stores only the coordination state Fulfillment needs. Carrier, tracking, route, delivery attempts, proof-of-delivery evidence and shipment operational history remain in Logistics.
+
+### Legacy compatibility
+
+The original `FulfillmentOrder.shipmentReference`, `HANDOFF_REQUESTED`, `SHIPPED` and `DELIVERED` transitions remain for existing callers and migrated data. The old application commands/domain transitions are deprecated for new integrations but are not removed or reinterpreted in this change. Consumers must migrate to the separate handoff contract and projection before a later version can remove legacy fields. Existing persisted shipment references must not be automatically reclassified as Logistics IDs without provenance review.
 
 
-## Inventory reservation adapter
+## PostgreSQL persistence boundary
 
-The optional `fulfillment-integration-inventory` module implements the Fulfillment-owned `InventoryReservationGateway` port using Inventory's tenant-scoped application facade. Fulfillment does not calculate availability, inspect stock balances, or write inventory movements.
+The optional `fulfillment-persistence-jdbc` module is an outbound adapter. It depends on application/SPI and domain contracts; domain and application remain persistence-neutral. PostgreSQL schema changes are versioned under `src/main/resources/db/migration`.
 
-The adapter translates opaque item, warehouse, and reservation references and delegates reservation creation, command recovery, and release to Inventory. Its reserve command uses the stable `fulfillment:reservation` scope. Inventory remains authoritative for stock availability, tenant enforcement, reservation state, and idempotent command receipts.
+Implemented adapters:
+- `JdbcFulfillmentRepository` atomically stores the order snapshot, tenant-scoped command receipt and outbox events.
+- `JdbcFulfillmentLogisticsHandoffRepository` atomically stores the Fulfillment-owned handoff projection, create receipt and Logistics handoff request outbox event. The database enforces tenant/order ownership and unique Logistics shipment identity per tenant.
+- `JdbcFulfillmentExternalEventRepository` atomically commits Warehouse-driven order projection, inbox message, source-stream cursor, command receipt and an internal state-change outbox event.
+- `JdbcFulfillmentLogisticsEventRepository` atomically commits Logistics-driven handoff projection, inbox message, source-stream cursor, command receipt and an internal state-change outbox event.
+- `JdbcFulfillmentEventStore` centralizes shared inbox/cursor/outbox SQL and stream-scoped advisory transaction locks.
 
-Release uses Inventory's tenant-scoped idempotent command API. Inventory binds the release key to one reservation ID and commits the command receipt atomically with the ACTIVE-to-RELEASED transition. Reusing the same key for a different reservation is rejected.
+The inbound event adapters lock the named stream, verify the observed cursor and contiguous next sequence, compare message fingerprints, use aggregate optimistic concurrency, and commit all projection/inbox/cursor/receipt/outbox records in one transaction. An exact retry returns the stored result. A conflicting reuse or stale expected cursor is rejected rather than advancing the cursor independently.
+
+PostgreSQL Testcontainers tests cover handoff atomicity/rollback, command replay, tenant isolation and Warehouse/Logistics projection commits. These tests still require successful CI execution before being treated as verified.
+
+The application-level `FulfillmentOutboxDispatcher` publishes outside database transactions using stable event IDs for at-least-once delivery. `JdbcFulfillmentOutboxRepository` claims bounded batches with PostgreSQL `FOR UPDATE SKIP LOCKED`, increments delivery attempts, and assigns expiring worker leases. Acknowledgement, retry scheduling and dead-letter transitions require the current unexpired lease owner. Retry eligibility is represented by `next_attempt_at`, separately from `claim_until`, and the dispatcher applies capped exponential backoff before moving exhausted events to a terminal dead-letter state. An interrupted publisher leaves the lease to expire and be reclaimed rather than incorrectly acknowledging an unknown outcome.
+
+Reconciliation of dead-letter events, operational metrics/alerts, a concrete broker publisher, transport authentication implementation and runtime/DataSource composition remain outstanding. This JDBC module must not be described as a complete production runtime.
