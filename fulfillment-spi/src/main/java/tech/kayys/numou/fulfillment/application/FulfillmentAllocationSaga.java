@@ -1,35 +1,45 @@
 package tech.kayys.numou.fulfillment.application;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
 /** Durable progress record for inventory allocation and compensation. */
 public record FulfillmentAllocationSaga(
-        String tenantId, String workflowKey, String orderId, Instant reservationExpiresAt,
+        String tenantId, String workflowKey, String orderId, String warehouseReference, String requestFingerprint, Instant reservationExpiresAt,
         AllocationSagaStatus status, Map<String, String> reservationIdsByLine,
         Instant createdAt, Instant updatedAt, long version) {
     public FulfillmentAllocationSaga {
         tenantId = requireText(tenantId, "tenantId");
         workflowKey = requireText(workflowKey, "workflowKey");
         orderId = requireText(orderId, "orderId");
+        warehouseReference = requireText(warehouseReference, "warehouseReference");
+        requestFingerprint = requireText(requestFingerprint, "requestFingerprint");
+        if (!requestFingerprint.matches("[0-9a-fA-F]{64}")) throw new IllegalArgumentException("requestFingerprint must be a SHA-256 hex digest");
         Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
         Objects.requireNonNull(status, "status is required");
         Objects.requireNonNull(reservationIdsByLine, "reservationIdsByLine is required");
-        reservationIdsByLine = Map.copyOf(reservationIdsByLine);
+        Map<String, String> normalizedReservations = new LinkedHashMap<>();
+        reservationIdsByLine.forEach((lineId, reservationId) ->
+                normalizedReservations.put(requireText(lineId, "lineId"), requireText(reservationId, "reservationId")));
+        reservationIdsByLine = Map.copyOf(normalizedReservations);
         Objects.requireNonNull(createdAt, "createdAt is required");
         Objects.requireNonNull(updatedAt, "updatedAt is required");
+        if (updatedAt.isBefore(createdAt)) throw new IllegalArgumentException("updatedAt must not precede createdAt");
         if (version < 1) throw new IllegalArgumentException("version must be positive");
     }
 
-    public static FulfillmentAllocationSaga start(String tenantId, String workflowKey, String orderId,
+    public static FulfillmentAllocationSaga start(String tenantId, String workflowKey, String orderId, String warehouseReference, String requestFingerprint,
                                                    Instant reservationExpiresAt) {
-        if (!reservationExpiresAt.isAfter(Instant.now())) {
+        Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        reservationExpiresAt = reservationExpiresAt.truncatedTo(ChronoUnit.MICROS);
+        if (!reservationExpiresAt.isAfter(now)) {
             throw new IllegalArgumentException("Reservation expiry must be in the future when starting an allocation workflow");
         }
-        Instant now = Instant.now();
-        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, reservationExpiresAt,
+        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, warehouseReference, requestFingerprint, reservationExpiresAt,
                 AllocationSagaStatus.RESERVING, Map.of(), now, now, 1);
     }
 
@@ -61,8 +71,8 @@ public record FulfillmentAllocationSaga(
     }
 
     private FulfillmentAllocationSaga revise(AllocationSagaStatus nextStatus, Map<String, String> nextReservations) {
-        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, reservationExpiresAt,
-                nextStatus, nextReservations, createdAt, Instant.now(), version + 1);
+        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, warehouseReference, requestFingerprint, reservationExpiresAt,
+                nextStatus, nextReservations, createdAt, Instant.now().truncatedTo(ChronoUnit.MICROS), version + 1);
     }
 
     private static String requireText(String value, String label) {
