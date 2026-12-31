@@ -7,13 +7,14 @@ import java.util.Objects;
 
 /** Durable progress record for inventory allocation and compensation. */
 public record FulfillmentAllocationSaga(
-        String tenantId, String workflowKey, String orderId, Instant reservationExpiresAt,
+        String tenantId, String workflowKey, String orderId, String warehouseReference, Instant reservationExpiresAt,
         AllocationSagaStatus status, Map<String, String> reservationIdsByLine,
         Instant createdAt, Instant updatedAt, long version) {
     public FulfillmentAllocationSaga {
         tenantId = requireText(tenantId, "tenantId");
         workflowKey = requireText(workflowKey, "workflowKey");
         orderId = requireText(orderId, "orderId");
+        warehouseReference = requireText(warehouseReference, "warehouseReference");
         Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt is required");
         Objects.requireNonNull(status, "status is required");
         Objects.requireNonNull(reservationIdsByLine, "reservationIdsByLine is required");
@@ -23,13 +24,13 @@ public record FulfillmentAllocationSaga(
         if (version < 1) throw new IllegalArgumentException("version must be positive");
     }
 
-    public static FulfillmentAllocationSaga start(String tenantId, String workflowKey, String orderId,
+    public static FulfillmentAllocationSaga start(String tenantId, String workflowKey, String orderId, String warehouseReference,
                                                    Instant reservationExpiresAt) {
         if (!reservationExpiresAt.isAfter(Instant.now())) {
             throw new IllegalArgumentException("Reservation expiry must be in the future when starting an allocation workflow");
         }
         Instant now = Instant.now();
-        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, reservationExpiresAt,
+        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, warehouseReference, reservationExpiresAt,
                 AllocationSagaStatus.RESERVING, Map.of(), now, now, 1);
     }
 
@@ -61,7 +62,7 @@ public record FulfillmentAllocationSaga(
     }
 
     private FulfillmentAllocationSaga revise(AllocationSagaStatus nextStatus, Map<String, String> nextReservations) {
-        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, reservationExpiresAt,
+        return new FulfillmentAllocationSaga(tenantId, workflowKey, orderId, warehouseReference, reservationExpiresAt,
                 nextStatus, nextReservations, createdAt, Instant.now(), version + 1);
     }
 
