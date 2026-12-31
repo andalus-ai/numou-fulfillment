@@ -10,6 +10,7 @@ This module contains PostgreSQL outbound adapters for Fulfillment order coordina
 - `JdbcFulfillmentLogisticsEventRepository`: Logistics event inbox, deduplication, contiguous stream cursor, handoff projection, receipt and outbox in one transaction.
 - `JdbcFulfillmentOutboxRepository`: multi-worker claims, expiring leases, retry scheduling and terminal dead-letter transitions.
 - `JdbcFulfillmentOutboxReconciliationRepository`: tenant-scoped dead-letter inspection and transactionally audited replay.
+- `JdbcFulfillmentOutboxHealthRepository`: tenant-scoped aggregate counters and oldest-pending/dead-letter ages without returning event payloads.
 
 ## Migrations
 
@@ -34,9 +35,10 @@ Apply all migrations in version order using the deployment migration runner:
 - Manual replay requires application-layer authorization, a non-empty operator identity and an explanation.
 - Replay preserves the original event ID, resets delivery attempts for a fresh retry budget, and atomically records the prior dead-letter timestamp, reason and attempt count in `fulfillment_outbox_replay_audit`.
 - Replay is tenant-scoped and refuses events that are already published or are not currently dead-lettered.
+- Health snapshots report pending, dispatch-ready, retry-waiting, actively leased, expired-lease and dead-letter counts plus oldest pending/dead-letter ages.
 
 ## Wiring and operational boundary
 
-Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. The deployment owns credentials, connection pooling, migration execution, tenant identity resolution and runtime composition. The `FulfillmentOutboxReconciliationAuthorizer` must be wired to the deployment's trusted operator/role authorization system; an operator ID supplied by an untrusted request is not an authenticated principal.
+Provide a PostgreSQL-backed `javax.sql.DataSource` to the repository constructors. The deployment owns credentials, connection pooling, migration execution, tenant identity resolution and runtime composition. The `FulfillmentOutboxReconciliationAuthorizer` and `FulfillmentOutboxHealthAuthorizer` must be wired to trusted deployment identity/role authorization; caller-supplied IDs are not authenticated principals.
 
-The dispatcher and reconciliation ports do not implement a concrete broker publisher, transport authentication, metrics backend, alert routing or deployment runbooks. PostgreSQL Testcontainers tests are evidence only when the relevant CI workflow has completed successfully.
+The health snapshot is an application/persistence query, not a Prometheus/Micrometer exporter. The dispatcher does not implement a concrete broker publisher, transport authentication, metrics backend, alert routing or deployment runbooks. PostgreSQL Testcontainers tests are evidence only when the relevant CI workflow has completed successfully.
