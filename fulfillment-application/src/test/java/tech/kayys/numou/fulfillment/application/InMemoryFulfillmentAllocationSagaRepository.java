@@ -1,6 +1,7 @@
 package tech.kayys.numou.fulfillment.application;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,7 @@ final class InMemoryFulfillmentAllocationSagaRepository implements FulfillmentAl
     @Override
     public synchronized FulfillmentAllocationSaga beginOrLoad(String tenantId, String workflowKey, String orderId, String warehouseReference,
                                                                Instant expiresAt) {
+        expiresAt = expiresAt.truncatedTo(ChronoUnit.MICROS);
         String key = key(tenantId, workflowKey);
         FulfillmentAllocationSaga existing = sagas.get(key);
         if (existing != null) {
