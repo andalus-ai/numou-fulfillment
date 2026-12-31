@@ -85,4 +85,4 @@ The optional `fulfillment-integration-inventory` module implements the Fulfillme
 
 The adapter translates opaque item, warehouse, and reservation references and delegates reservation creation, command recovery, and release to Inventory. Its reserve command uses the stable `fulfillment:reservation` scope. Inventory remains authoritative for stock availability, tenant enforcement, reservation state, and idempotent command receipts.
 
-Release is currently repeat-safe through Inventory's reservation state transition. The Inventory API does not yet persist the Fulfillment release key as a distinct command receipt; deployments requiring durable release-command replay evidence must add that contract before claiming full release-key idempotency.
+Release uses Inventory's tenant-scoped idempotent command API. Inventory binds the release key to one reservation ID and commits the command receipt atomically with the ACTIVE-to-RELEASED transition. Reusing the same key for a different reservation is rejected.
